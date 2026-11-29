@@ -1625,7 +1625,6 @@ def download_report(report_name: str):
             types_lbl = "All Types" if use_all_types else ", ".join(types_raw)
             filters_summary = f"Period: {period_lbl} · Document Type: {types_lbl}"
             columns = [
-                ("request_id", "Request ID"),
                 ("resident_name", "Resident Name"),
                 ("document_type", "Document Type"),
                 ("date_requested", "Date Requested"),
@@ -1669,7 +1668,6 @@ def download_report(report_name: str):
             subtitle = "Submitted community concerns by month and year"
             filters_summary = f"Month: {m_lbl} · Year: {y_lbl}"
             columns = [
-                ("concern_id", "Concern ID"),
                 ("title", "Title"),
                 ("description", "Description"),
                 ("submitted_by", "Submitted By"),
@@ -1737,7 +1735,6 @@ def download_report(report_name: str):
             subtitle = "House-to-house survey campaigns, collector progress, and completion rates"
             filters_summary = f"Total Campaigns: {len(campaigns)} · Total Responses: {len(responses)}"
             columns = [
-                ("campaign_code", "Code"),
                 ("title", "Campaign Title"),
                 ("target_purok", "Target Purok"),
                 ("assigned_collector_name", "Assigned Collector"),
