@@ -1704,7 +1704,10 @@ def download_report(report_name: str):
             columns = [("metric", "Metric"), ("value", "Value")]
             summary_cards = []
         elif report_name == "surveys":
+            status_filter = str(request.args.get("status", "all")).strip()
             campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
+            if status_filter and status_filter.lower() != "all":
+                campaigns = [c for c in campaigns if str(c.get("status") or "Active").lower() == status_filter.lower()]
             responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
             resp_by_camp: dict[str, list[dict]] = {}
             for r in responses:
@@ -1752,10 +1755,13 @@ def download_report(report_name: str):
                 {"label": "Completion Rate", "value": f"{overall_pct}%"},
             ]
         elif report_name == "households":
+            purok_filter = str(request.args.get("purok", "all")).strip()
             all_res = [
                 r for r in supabase_repository.list_residents()
                 if str(r.get("status") or "").strip().lower() != "inactive"
             ]
+            if purok_filter and purok_filter.lower() != "all":
+                all_res = [r for r in all_res if purok_filter.lower() in str(r.get("address") or "").lower()]
             hh_map: dict[str, dict] = {}
             for r in all_res:
                 hh_key = str(r.get("household") or "UNASSIGNED").strip() or "UNASSIGNED"

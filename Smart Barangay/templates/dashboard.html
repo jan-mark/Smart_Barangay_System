@@ -869,10 +869,7 @@
                                     <p>Household heads, members, seniors, PWD &amp; voters</p>
                                 </div>
                             </div>
-                            <div style="display:flex;gap:8px;align-items:center;">
-                                <a class="rpt-gen-btn" href="/api/reports/households?format=pdf" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 16px;">PDF</a>
-                                <a class="rpt-gen-btn" href="/api/reports/households?format=xlsx" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 14px;background:#15803D;">Excel (.xlsx)</a>
-                            </div>
+                            <button class="rpt-gen-btn" type="button" data-open-report="households">Generate</button>
                         </article>
                         <article class="rpt-card">
                             <div class="rpt-card-head">
@@ -882,10 +879,7 @@
                                     <p>House-to-house campaigns, progress &amp; collector rates</p>
                                 </div>
                             </div>
-                            <div style="display:flex;gap:8px;align-items:center;">
-                                <a class="rpt-gen-btn" href="/api/reports/surveys?format=pdf" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 16px;">PDF</a>
-                                <a class="rpt-gen-btn" href="/api/reports/surveys?format=xlsx" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 14px;background:#15803D;">Excel (.xlsx)</a>
-                            </div>
+                            <button class="rpt-gen-btn" type="button" data-open-report="surveys">Generate</button>
                         </article>
                         <article class="rpt-card">
                             <div class="rpt-card-head">
@@ -895,11 +889,70 @@
                                     <p>Governance KPIs, service delivery &amp; forecast summary</p>
                                 </div>
                             </div>
-                            <div style="display:flex;gap:8px;align-items:center;">
-                                <a class="rpt-gen-btn" href="/api/reports/performance?format=pdf" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 16px;">PDF</a>
-                                <a class="rpt-gen-btn" href="/api/reports/performance?format=xlsx" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;padding:0 14px;background:#15803D;">Excel (.xlsx)</a>
-                            </div>
+                            <button class="rpt-gen-btn" type="button" data-open-report="performance">Generate</button>
                         </article>
+                    </div>
+
+                    <!-- Filter & Preview Modal for Household, Field Survey, and Performance Reports -->
+                    <div class="fs-modal-overlay" id="rpt-modal-extra" hidden>
+                        <div class="fs-modal-box" style="max-width: 480px;">
+                            <div class="fs-modal-head">
+                                <h2 id="rpt-extra-title">Generate Report</h2>
+                                <button type="button" class="icon-button" id="rpt-extra-close" aria-label="Close"><i data-lucide="x"></i></button>
+                            </div>
+                            <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;">
+                                <p id="rpt-extra-sub" style="margin: 0; font-size: 13px; color: #475569;"></p>
+
+                                <div class="fs-field" id="rpt-extra-purok-wrap" hidden>
+                                    <label for="rpt-extra-purok">Filter by Purok / Area</label>
+                                    <select id="rpt-extra-purok">
+                                        <option value="all">All Puroks</option>
+                                        <option value="Purok 1">Purok 1</option>
+                                        <option value="Purok 2">Purok 2</option>
+                                        <option value="Purok 3">Purok 3</option>
+                                        <option value="Purok 4">Purok 4</option>
+                                        <option value="Purok 5">Purok 5</option>
+                                        <option value="Purok 6">Purok 6</option>
+                                        <option value="Purok 7">Purok 7</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field" id="rpt-extra-status-wrap" hidden>
+                                    <label for="rpt-extra-status">Filter by Campaign Status</label>
+                                    <select id="rpt-extra-status">
+                                        <option value="all">All Campaigns</option>
+                                        <option value="Active">Active Only</option>
+                                        <option value="Completed">Completed Only</option>
+                                        <option value="Paused">Paused Only</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field" id="rpt-extra-period-wrap" hidden>
+                                    <label for="rpt-extra-period">Reporting Period</label>
+                                    <select id="rpt-extra-period">
+                                        <option value="all">All Time (Cumulative)</option>
+                                        <option value="2026">Annual — 2026</option>
+                                        <option value="2026-11">Monthly — November 2026</option>
+                                        <option value="2026-10">Monthly — October 2026</option>
+                                        <option value="Q4-2026">Quarterly — Q4 2026</option>
+                                        <option value="Q3-2026">Quarterly — Q3 2026</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label>Export Format</label>
+                                    <div style="display: flex; gap: 12px;">
+                                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;"><input type="radio" name="rpt-extra-format" value="pdf" checked> PDF Document</label>
+                                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;"><input type="radio" name="rpt-extra-format" value="xlsx"> Excel (.xlsx)</label>
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+                                    <button type="button" class="outline-button" id="rpt-extra-preview-btn">Preview Report</button>
+                                    <button type="button" class="primary-button" id="rpt-extra-download-btn">Download Report</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -5104,14 +5157,78 @@
         const rptPreviewModal = document.querySelector('#rpt-preview-modal');
         let lastPreviewReport = { name: 'residents', query: '' };
 
+        const rptExtraModal = document.querySelector('#rpt-modal-extra');
+        let activeExtraReport = 'households';
+        const extraReportMeta = {
+            households: { title: 'Household Profiling Report', sub: 'Select Purok filter and export format before generating.' },
+            surveys: { title: 'Field Survey Completion Report', sub: 'Filter survey campaigns by status before generating.' },
+            performance: { title: 'Monthly & Annual Performance Report', sub: 'Choose reporting period and format before generating.' }
+        };
+
         document.querySelectorAll('[data-open-report]').forEach((btn) => {
             btn.addEventListener('click', () => {
-                const target = reportModals[btn.dataset.openReport];
+                const key = btn.dataset.openReport;
+                const target = reportModals[key];
                 if (target) {
                     target.hidden = false;
                     lucide.createIcons();
+                    return;
+                }
+                if (extraReportMeta[key] && rptExtraModal) {
+                    activeExtraReport = key;
+                    const meta = extraReportMeta[key];
+                    const tEl = document.querySelector('#rpt-extra-title');
+                    const sEl = document.querySelector('#rpt-extra-sub');
+                    if (tEl) tEl.textContent = meta.title;
+                    if (sEl) sEl.textContent = meta.sub;
+                    const pWrap = document.querySelector('#rpt-extra-purok-wrap');
+                    const stWrap = document.querySelector('#rpt-extra-status-wrap');
+                    const perWrap = document.querySelector('#rpt-extra-period-wrap');
+                    if (pWrap) pWrap.hidden = key !== 'households';
+                    if (stWrap) stWrap.hidden = key !== 'surveys';
+                    if (perWrap) perWrap.hidden = key !== 'performance';
+                    rptExtraModal.hidden = false;
+                    lucide.createIcons();
                 }
             });
+        });
+
+        const closeRptExtra = () => { if (rptExtraModal) rptExtraModal.hidden = true; };
+        document.querySelector('#rpt-extra-close')?.addEventListener('click', closeRptExtra);
+        rptExtraModal?.addEventListener('click', (e) => { if (e.target === rptExtraModal) closeRptExtra(); });
+
+        const getExtraReportParams = () => {
+            const params = new URLSearchParams();
+            if (activeExtraReport === 'households') {
+                params.set('purok', document.querySelector('#rpt-extra-purok')?.value || 'all');
+            } else if (activeExtraReport === 'surveys') {
+                params.set('status', document.querySelector('#rpt-extra-status')?.value || 'all');
+            } else if (activeExtraReport === 'performance') {
+                params.set('period', document.querySelector('#rpt-extra-period')?.value || 'all');
+            }
+            const format = document.querySelector('input[name="rpt-extra-format"]:checked')?.value || 'pdf';
+            return { params, format };
+        };
+
+        document.querySelector('#rpt-extra-download-btn')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
+            const { params, format } = getExtraReportParams();
+            btn.disabled = true;
+            btn.textContent = 'Generating...';
+            try {
+                await triggerReportDownload(activeExtraReport, params, format);
+                closeRptExtra();
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Download Report';
+            }
+        });
+
+        document.querySelector('#rpt-extra-preview-btn')?.addEventListener('click', () => {
+            const { params } = getExtraReportParams();
+            params.set('format', 'pdf');
+            params.set('preview', '1');
+            window.open(`/api/reports/${encodeURIComponent(activeExtraReport)}?${params.toString()}`, '_blank', 'noopener');
         });
 
         document.querySelectorAll('.rpt-modal-close').forEach((btn) => {
