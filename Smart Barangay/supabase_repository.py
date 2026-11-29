@@ -110,6 +110,19 @@ class SupabaseRepository:
         )
         return any(m in msg for m in markers)
 
+    @staticmethod
+    def _is_missing_table_error(error: Exception) -> bool:
+        msg = f"{type(error).__name__}: {error}".lower()
+        return any(
+            marker in msg
+            for marker in (
+                "pgrst205",
+                "could not find the table",
+                "does not exist",
+                "42p01",
+            )
+        )
+
     def _mark_online(self) -> None:
         self._is_online = True
         if not self._sync_in_progress:
@@ -539,7 +552,14 @@ class SupabaseRepository:
         "is_pregnant",
         "is_young_parent",
         "is_4ps",
+        "is_voter",
         "sector",
+        "latitude",
+        "longitude",
+        "consent_given",
+        "consent_timestamp",
+        "survey_campaign_id",
+        "collected_by",
     )
 
     def _load_resident_meta(self) -> dict[str, dict[str, Any]]:
@@ -1242,7 +1262,8 @@ class SupabaseRepository:
                 return [self._apply_table_meta(table_name, r) for r in cached_merged]
             return enriched
         except Exception as err:
-            self._mark_offline(str(err))
+            if not self._is_missing_table_error(err):
+                self._mark_offline(str(err))
             items = self.offline_store.list_cached(table_name)
             if own_only and user_id:
                 owner_column = "requester_id" if table_name == "documents" else "reporter_id"
@@ -1321,9 +1342,14 @@ class SupabaseRepository:
         try:
             return self._supabase_insert_only(table_name, data)
         except Exception as err:
-            if _from_sync or not self._is_network_error(err):
+            is_missing_survey = (
+                table_name in ("survey_campaigns", "survey_responses", "audit_logs")
+                and self._is_missing_table_error(err)
+            )
+            if _from_sync or (not self._is_network_error(err) and not is_missing_survey):
                 raise
-            self._mark_offline(str(err))
+            if not is_missing_survey:
+                self._mark_offline(str(err))
             local_id = self.offline_store.next_local_temp_id()
             record = {k: v for k, v in data.items() if not str(k).startswith("_")}
             record["id"] = local_id
@@ -1338,6 +1364,10 @@ class SupabaseRepository:
                 self._update_resident_meta(local_id, record)
             elif table_name == "announcements":
                 self._update_ann_meta(local_id, record)
+            elif table_name == "survey_campaigns":
+                record.setdefault("campaign_code", f"SRV-LOC-{local_id % 1000:03d}")
+            elif table_name == "survey_responses":
+                record.setdefault("response_code", f"RSP-LOC-{local_id % 10000:04d}")
             record.setdefault("created_at", datetime.now(timezone.utc).isoformat())
             stored = self.offline_store.enqueue_insert(table_name, record, data)
             return self._apply_table_meta(table_name, stored)
@@ -1468,9 +1498,14 @@ class SupabaseRepository:
         try:
             return self._supabase_update_only(table_name, row_id, data)
         except Exception as err:
-            if _from_sync or not self._is_network_error(err):
+            is_missing_survey = (
+                table_name in ("survey_campaigns", "survey_responses", "audit_logs")
+                and self._is_missing_table_error(err)
+            )
+            if _from_sync or (not self._is_network_error(err) and not is_missing_survey):
                 raise
-            self._mark_offline(str(err))
+            if not is_missing_survey:
+                self._mark_offline(str(err))
             existing = self.offline_store.get_cached_row(table_name, row_id)
             merged = self.offline_store.enqueue_update(table_name, row_id, data, base_snapshot=existing)
             return self._apply_table_meta(table_name, merged)
@@ -1950,8 +1985,20 @@ class SupabaseRepository:
 
         document_types = Counter()
         document_statuses = Counter()
+        document_monthly = Counter()
         concern_statuses = Counter()
+        concern_categories = Counter()
         concern_trend = Counter()
+        gender_distribution = Counter({"Female": 0, "Male": 0, "Other": 0})
+        sector_stats = {
+            "pwd": 0,
+            "senior": 0,
+            "solo_parent": 0,
+            "voter": 0,
+            "four_ps": 0,
+            "pregnant": 0,
+            "minors": 0,
+        }
 
         households = {
             resident.get("household")
@@ -2030,6 +2077,27 @@ class SupabaseRepository:
 
             age_groups[group] += 1
 
+            g_raw = str(resident.get("gender") or "Other").strip().title()
+            if g_raw not in ("Female", "Male"):
+                g_raw = "Other"
+            gender_distribution[g_raw] += 1
+
+            sec_low = str(resident.get("sector") or "").lower()
+            if bool(resident.get("is_pwd")) or "pwd" in sec_low:
+                sector_stats["pwd"] += 1
+            if age >= 60 or bool(resident.get("is_senior")) or "senior" in sec_low:
+                sector_stats["senior"] += 1
+            if bool(resident.get("is_solo_parent")) or "solo parent" in sec_low:
+                sector_stats["solo_parent"] += 1
+            if bool(resident.get("is_voter")) or "voter" in sec_low:
+                sector_stats["voter"] += 1
+            if bool(resident.get("is_4ps")) or "4ps" in sec_low:
+                sector_stats["four_ps"] += 1
+            if bool(resident.get("is_pregnant")) or "pregnant" in sec_low:
+                sector_stats["pregnant"] += 1
+            if 0 < age < 18:
+                sector_stats["minors"] += 1
+
         for document in documents:
             document_types[
                 str(
@@ -2049,6 +2117,10 @@ class SupabaseRepository:
                 )
             ] += 1
 
+            doc_month = str(document.get("date_requested") or document.get("created_at") or "")[:7]
+            if doc_month:
+                document_monthly[doc_month] += 1
+
         for concern in concerns:
             concern_statuses[
                 str(
@@ -2058,6 +2130,7 @@ class SupabaseRepository:
                     )
                 )
             ] += 1
+            concern_categories[str(concern.get("category") or "General").strip() or "General"] += 1
 
             submitted = str(
                 concern.get(
@@ -2070,6 +2143,159 @@ class SupabaseRepository:
                 concern_trend[
                     submitted
                 ] += 1
+
+        # Survey Participation & Completion Rate
+        survey_stats = {
+            "active_campaigns": 0,
+            "total_campaigns": 0,
+            "total_responses": 0,
+            "surveyed_households": 0,
+            "completion_rate": 0,
+            "gps_tagged": 0,
+        }
+        try:
+            s_campaigns = self.list_table("survey_campaigns", "created_at") or []
+            s_responses = self.list_table("survey_responses", "submitted_at") or []
+            by_camp: dict[str, set[str]] = {}
+            all_s_hh: set[str] = set()
+            gps_cnt = 0
+            for sr in s_responses:
+                hh = str(sr.get("household") or "").strip().upper()
+                if hh:
+                    all_s_hh.add(hh)
+                    by_camp.setdefault(str(sr.get("campaign_id") or ""), set()).add(hh)
+                if sr.get("latitude") not in (None, "") and sr.get("longitude") not in (None, ""):
+                    gps_cnt += 1
+            tot_target = 0
+            tot_done = 0
+            active_c = 0
+            for sc in s_campaigns:
+                st = str(sc.get("status") or "Active").strip()
+                if st == "Active":
+                    active_c += 1
+                if st != "Archived":
+                    tgt = max(1, int(sc.get("target_households") or 1))
+                    done = len(by_camp.get(str(sc.get("id") or ""), set()))
+                    tot_target += tgt
+                    tot_done += min(done, tgt)
+            survey_stats = {
+                "active_campaigns": active_c,
+                "total_campaigns": len([c for c in s_campaigns if str(c.get("status") or "") != "Archived"]),
+                "total_responses": len(s_responses),
+                "surveyed_households": len(all_s_hh),
+                "completion_rate": min(100, round((tot_done / tot_target) * 100)) if tot_target else 0,
+                "gps_tagged": gps_cnt,
+            }
+        except Exception:
+            pass
+
+        # Weather & Emergency Monitoring Summary
+        weather_summary = {
+            "active_alerts": 0,
+            "latest_alert": None,
+            "temperature_c": None,
+            "humidity_pct": None,
+            "rainfall_mm": None,
+        }
+        try:
+            wx_alerts = self.list_table("weather_alerts", "issued_at") or []
+            weather_summary["active_alerts"] = len(wx_alerts[:10])
+            if wx_alerts:
+                top_a = wx_alerts[0]
+                weather_summary["latest_alert"] = {
+                    "title": top_a.get("title"),
+                    "severity": top_a.get("severity"),
+                    "alert_type": top_a.get("alert_type"),
+                    "issued_at": top_a.get("issued_at") or top_a.get("created_at"),
+                }
+            cached_wx_raw = self.offline_store.get_meta("last_weather_json")
+            if cached_wx_raw:
+                cached_wx = json.loads(cached_wx_raw)
+                cur = cached_wx.get("current") or {}
+                weather_summary["temperature_c"] = cur.get("temperature_2m")
+                weather_summary["humidity_pct"] = cur.get("relative_humidity_2m")
+                weather_summary["rainfall_mm"] = cur.get("precipitation")
+        except Exception:
+            pass
+
+        # Predictive Analytics (Linear Regression + Weighted Trend Forecasting)
+        def _linear_forecast_next(series: list[int | float], steps_ahead: int = 1) -> float:
+            n = len(series)
+            if n == 0:
+                return 0.0
+            if n == 1:
+                return float(series[0])
+            x_mean = (n - 1) / 2.0
+            y_mean = sum(series) / n
+            num = sum((i - x_mean) * (series[i] - y_mean) for i in range(n))
+            den = sum((i - x_mean) ** 2 for i in range(n))
+            slope = (num / den) if den else 0.0
+            intercept = y_mean - slope * x_mean
+            pred = intercept + slope * (n - 1 + steps_ahead)
+            # Blend slightly with recent 3-month average to prevent wild swings on sparse data
+            recent_avg = sum(series[-3:]) / min(3, n)
+            blended = 0.65 * max(0.0, pred) + 0.35 * recent_avg
+            return max(0.0, blended)
+
+        reg_series = [registrations.get(f"{year:04d}-{month:02d}", 0) for year, month in month_keys]
+        doc_series = [document_monthly.get(f"{year:04d}-{month:02d}", 0) for year, month in month_keys]
+        con_series = [concern_trend.get(f"{year:04d}-{month:02d}", 0) for year, month in month_keys]
+
+        next_month_regs = max(0, round(_linear_forecast_next(reg_series, 1)))
+        q_new_regs = max(0, round(sum(_linear_forecast_next(reg_series, s) for s in (1, 2, 3))))
+        projected_pop_3m = len(residents) + q_new_regs
+        pop_growth_pct = round((q_new_regs / len(residents)) * 100, 1) if residents else 0.0
+        pop_trend_dir = "Growing" if next_month_regs > (sum(reg_series[:3]) / 3.0 if reg_series else 0) else "Stable"
+
+        next_month_docs = max(0, round(_linear_forecast_next(doc_series, 1)))
+        if next_month_docs == 0 and len(documents) > 0:
+            next_month_docs = max(1, round(len(documents) / max(1, len(month_keys))))
+        total_doc_cnt = sum(document_types.values()) or 1
+        cert_forecasts = []
+        for dtype, cnt in document_types.most_common(5):
+            share = cnt / total_doc_cnt
+            cert_forecasts.append({
+                "document_type": dtype,
+                "historical_count": cnt,
+                "share_pct": round(share * 100, 1),
+                "forecast_next_month": max(1, round(next_month_docs * share)) if cnt > 0 else 0,
+            })
+
+        next_month_concerns = max(0, round(_linear_forecast_next(con_series, 1)))
+        top_concern_cat = concern_categories.most_common(1)[0][0] if concern_categories else "General Services"
+        top_cert_name = cert_forecasts[0]["document_type"] if cert_forecasts else "Barangay Clearance"
+
+        insights = [
+            f"Projected {next_month_regs} new resident registrations next month (3-month population projection: {projected_pop_3m}, +{pop_growth_pct}%).",
+            f"Expected certificate demand next month: ~{next_month_docs} requests, led by {top_cert_name}.",
+            f"Highest public service / concern demand is in '{top_concern_cat}' (forecasted ~{next_month_concerns} concerns next month).",
+        ]
+        if survey_stats["active_campaigns"] > 0:
+            insights.append(
+                f"Active field surveys are at {survey_stats['completion_rate']}% completion ({survey_stats['surveyed_households']} households profiled)."
+            )
+
+        predictive_analytics = {
+            "model": "Linear Regression + 3-Month Weighted Trend",
+            "population": {
+                "current": len(residents),
+                "forecast_next_month_new": next_month_regs,
+                "projected_3_months": projected_pop_3m,
+                "growth_rate_3m_pct": pop_growth_pct,
+                "trend": pop_trend_dir,
+            },
+            "certificates": {
+                "forecast_next_month_total": next_month_docs,
+                "top_certificate": top_cert_name,
+                "breakdown": cert_forecasts,
+            },
+            "services": {
+                "forecast_next_month_concerns": next_month_concerns,
+                "top_concern_category": top_concern_cat,
+                "concern_categories": dict(concern_categories.most_common(5)),
+            },
+            "insights": insights,
+        }
 
         return {
             "total_residents": len(
@@ -2170,6 +2396,18 @@ class SupabaseRepository:
             "age_groups": dict(
                 age_groups
             ),
+
+            "gender_distribution": dict(
+                gender_distribution
+            ),
+
+            "sector_stats": sector_stats,
+
+            "survey_stats": survey_stats,
+
+            "weather_summary": weather_summary,
+
+            "predictive_analytics": predictive_analytics,
         }
 
 

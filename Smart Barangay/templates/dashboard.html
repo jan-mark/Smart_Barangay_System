@@ -36,6 +36,7 @@
             <nav class="main-nav" aria-label="Main navigation">
                 <a class="nav-item active" href="#" data-section="Dashboard" title="Dashboard"><i data-lucide="home"></i><span>Dashboard</span></a>
                 <a class="nav-item" href="#" data-section="Residents" title="Residents"><i data-lucide="users"></i><span>Residents</span></a>
+                <a class="nav-item" href="#" data-section="Field Surveys" title="Field Surveys"><i data-lucide="clipboard-list"></i><span>Field Surveys</span></a>
                 <a class="nav-item" href="#" data-section="Manage Officials" title="Officials"><i data-lucide="user-round-cog"></i><span>Officials</span></a>
                 <a class="nav-item" href="#" data-section="Documents" title="Documents"><i data-lucide="file-text"></i><span>Documents</span></a>
                 <a class="nav-item" href="#" data-section="Concerns" title="Concerns"><i data-lucide="megaphone"></i><span>Concerns</span><b class="nav-count">6</b></a>
@@ -151,10 +152,20 @@
                         </div>
                     </article>
                     <article class="panel age-panel">
-                        <div class="panel-heading"><h2>Age Demographics</h2></div>
+                        <div class="panel-heading"><h2>Resident Demographics</h2><span id="gender-total-label">Age, Gender &amp; Sectors</span></div>
                         <div class="aligned-bar-chart" id="age-bar-chart" aria-label="Age demographics bar chart"></div>
+                        <div style="margin-top:14px;padding-top:12px;border-top:1px solid #E2E8F0;">
+                            <div id="gender-distribution-chart" style="display:flex;flex-direction:column;gap:8px;"></div>
+                            <div id="sector-stats-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px;">
+                                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-voter" style="font-size:16px;color:#1D4ED8;display:block;">0</strong><small style="color:#1E40AF;font-size:11px;">Voters</small></div>
+                                <div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-senior" style="font-size:16px;color:#B45309;display:block;">0</strong><small style="color:#92400E;font-size:11px;">Seniors</small></div>
+                                <div style="background:#F3E8FF;border:1px solid #E9D5FF;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-pwd" style="font-size:16px;color:#7E22CE;display:block;">0</strong><small style="color:#6B21A8;font-size:11px;">PWD</small></div>
+                                <div style="background:#FCE7F3;border:1px solid #FBCFE8;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-solo" style="font-size:16px;color:#BE185D;display:block;">0</strong><small style="color:#9D174D;font-size:11px;">Solo Parents</small></div>
+                            </div>
+                        </div>
                     </article>
                 </section>
+
                 <section class="visual-grid admin-overview-grid">
                     <article class="panel overview-chart">
                         <div class="panel-heading"><h2>Document Requests by Type</h2></div>
@@ -163,6 +174,58 @@
                     <article class="panel overview-chart">
                         <div class="panel-heading"><h2>Concerns Trend</h2><span>Last 7 months</span></div>
                         <div class="aligned-bar-chart concerns-bar-chart" id="concerns-trend-chart" aria-label="Concerns trend bar chart"></div>
+                    </article>
+                </section>
+
+                <section class="visual-grid" style="margin-top: 16px;">
+                    <article class="panel">
+                        <div class="panel-heading">
+                            <h2>Predictive Analytics &amp; Forecasting</h2>
+                            <span style="background:#EFF6FF;color:#1D4ED8;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;">AI Trend Model</span>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px;">
+                            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+                                <small style="color:#64748B;font-size:11px;font-weight:600;display:block;">3-MO POPULATION</small>
+                                <strong id="pred-pop-3m" style="font-size:20px;color:#0F172A;">0</strong>
+                                <span id="pred-pop-growth" style="font-size:11px;font-weight:600;color:#15803D;margin-left:4px;">+0%</span>
+                                <small id="pred-pop-next" style="color:#64748B;font-size:11px;display:block;margin-top:2px;">+0 next mo</small>
+                            </div>
+                            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+                                <small style="color:#64748B;font-size:11px;font-weight:600;display:block;">NEXT-MO DOCS</small>
+                                <strong id="pred-cert-total" style="font-size:20px;color:#1D4ED8;">0</strong>
+                                <small id="pred-cert-top" style="color:#64748B;font-size:11px;display:block;margin-top:2px;">Top: —</small>
+                            </div>
+                            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+                                <small style="color:#64748B;font-size:11px;font-weight:600;display:block;">TOP SERVICE</small>
+                                <strong id="pred-service-top" style="font-size:15px;color:#B45309;display:block;margin-top:3px;">—</strong>
+                                <small id="pred-concerns-next" style="color:#64748B;font-size:11px;display:block;margin-top:2px;">~0 next mo</small>
+                            </div>
+                        </div>
+                        <ul id="pred-insights-list" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:#334155;line-height:1.4;"></ul>
+                    </article>
+
+                    <article class="panel">
+                        <div class="panel-heading">
+                            <h2>Field Surveys &amp; Weather Monitor</h2>
+                            <span id="dash-survey-rate-pill" style="font-weight:700;color:#1D4ED8;font-size:12.5px;">0% Surveyed</span>
+                        </div>
+                        <div style="margin-bottom:14px;">
+                            <div style="display:flex;justify-content:space-between;font-size:12px;color:#475569;margin-bottom:5px;">
+                                <span>Field Survey Completion (<strong id="dash-survey-campaigns">0</strong> active · <strong id="dash-survey-hh">0</strong> HH · <strong id="dash-survey-gps">0</strong> GPS)</span>
+                            </div>
+                            <div style="width:100%;height:9px;background:#E2E8F0;border-radius:999px;overflow:hidden;">
+                                <div id="dash-survey-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#2563EB,#10B981);border-radius:999px;transition:width .3s ease;"></div>
+                            </div>
+                        </div>
+                        <div style="padding-top:12px;border-top:1px solid #E2E8F0;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                <strong style="font-size:13px;color:#0F172A;">Weather &amp; Emergency Status</strong>
+                                <span id="dash-wx-alerts-count" style="font-size:11.5px;color:#64748B;">0 recent alerts</span>
+                            </div>
+                            <div id="dash-wx-summary" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:#334155;">
+                                <div>Loading weather status...</div>
+                            </div>
+                        </div>
                     </article>
                 </section>
                 </div>
@@ -260,6 +323,359 @@
                         </div>
                         <div id="family-cards-wrap" class="family-cards-container" hidden></div>
                     </section>
+                </div>
+
+                <div class="app-view" id="field-surveys-view" hidden>
+                    <style>
+                        .fs-header-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+                        .fs-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; border-bottom: 1px solid #E2E8F0; padding-bottom: 10px; }
+                        .fs-tabs[hidden], .fs-tab-btn[hidden] { display: none !important; }
+                        .fs-tab-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px; border: 1px solid #E2E8F0; background: #fff; color: #334155; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+                        .fs-tab-btn.active { background: #1D4ED8; color: #fff; border-color: #1D4ED8; }
+                        .fs-tab-btn svg { width: 16px; height: 16px; }
+                        .fs-consent-card { background: #EFF6FF; border: 1.5px solid #93C5FD; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; }
+                        .fs-consent-label { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 13.5px; color: #1E3A8A; line-height: 1.5; }
+                        .fs-consent-label input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: #1D4ED8; }
+                        .fs-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+                        .fs-form-grid .fs-full { grid-column: 1 / -1; }
+                        .fs-field { display: flex; flex-direction: column; gap: 6px; }
+                        .fs-field label { font-size: 12.5px; font-weight: 600; color: #334155; }
+                        .fs-field input, .fs-field select, .fs-field textarea { width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 9px; font-size: 13.5px; background: #fff; color: #0F172A; font-family: inherit; box-sizing: border-box; }
+                        .fs-field input:focus, .fs-field select:focus, .fs-field textarea:focus { outline: none; border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+                        .fs-sector-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+                        .fs-sector-chip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC; font-size: 12.5px; color: #1E293B; cursor: pointer; }
+                        .fs-sector-chip input { accent-color: #1D4ED8; width: 15px; height: 15px; }
+                        .fs-gps-box { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; }
+                        .fs-gps-coords { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #0F172A; }
+                        .fs-dup-warning { background: #FFFBEB; border: 1.5px solid #F59E0B; border-radius: 10px; padding: 12px 14px; margin-top: 12px; color: #92400E; font-size: 13px; }
+                        .fs-campaign-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; margin-bottom: 20px; }
+                        .fs-campaign-card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+                        .fs-campaign-card.is-mine { border-color: #93C5FD; box-shadow: 0 2px 10px rgba(37,99,235,.08); }
+                        .fs-campaign-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+                        .fs-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+                        .fs-badge.active { background: #DBEAFE; color: #1D4ED8; }
+                        .fs-badge.completed { background: #DCFCE7; color: #15803D; }
+                        .fs-badge.paused { background: #FEF3C7; color: #B45309; }
+                        .fs-badge.overdue { background: #FEE2E2; color: #B91C1C; }
+                        .fs-badge.mine { background: #EDE9FE; color: #6D28D9; }
+                        .fs-progress-track { width: 100%; height: 9px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
+                        .fs-progress-fill { height: 100%; background: linear-gradient(90deg, #2563EB, #10B981); border-radius: 999px; transition: width .3s ease; }
+                        .fs-campaign-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; font-size: 12.5px; color: #475569; }
+                        .fs-campaign-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+                        .fs-modal-overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+                        .fs-modal-overlay[hidden] { display: none !important; }
+                        .fs-modal-box { background: #fff; border-radius: 14px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28); max-width: 540px; width: 100%; max-height: 90vh; overflow-y: auto; }
+                        .fs-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #E2E8F0; }
+                        .fs-modal-head h2 { margin: 0; font-size: 17px; color: #0F172A; }
+                        @media (max-width: 720px) {
+                            .fs-form-grid { grid-template-columns: 1fr; }
+                            .fs-campaign-grid { grid-template-columns: 1fr; }
+                            .fs-header-actions { width: 100%; }
+                            .fs-header-actions button, .fs-header-actions a { flex: 1; justify-content: center; }
+                        }
+                    </style>
+
+                    <section class="page-heading" style="align-items: center; gap: 16px;">
+                        <div>
+                            <h1 style="margin: 0 0 4px;">Smart Field Survey</h1>
+                            <p style="margin: 0;">House-to-house on-site census campaigns, GPS tagging, RA 10173 consent, and real-time progress monitoring</p>
+                        </div>
+                        <div class="fs-header-actions" style="flex-shrink: 0;">
+                            <a class="outline-button" href="/api/reports/surveys?format=pdf" target="_blank" rel="noopener" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
+                                <i data-lucide="file-down"></i> Survey Report (PDF)
+                            </a>
+                            <button class="primary-button" type="button" id="fs-open-campaign-modal-btn" style="white-space: nowrap;" hidden>
+                                <i data-lucide="plus"></i> New Survey Campaign
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="metric-grid">
+                        <article class="metric-card">
+                            <div class="metric-label">ACTIVE CAMPAIGNS <i data-lucide="clipboard-list"></i></div>
+                            <strong id="fs-stat-campaigns">0</strong>
+                        </article>
+                        <article class="metric-card">
+                            <div class="metric-label">HOUSEHOLDS SURVEYED <i data-lucide="house"></i></div>
+                            <strong id="fs-stat-households">0</strong>
+                        </article>
+                        <article class="metric-card">
+                            <div class="metric-label">COMPLETION RATE <i data-lucide="trending-up"></i></div>
+                            <strong id="fs-stat-completion">0%</strong>
+                        </article>
+                        <article class="metric-card">
+                            <div class="metric-label">GPS / CONSENT VERIFIED <i data-lucide="map-pin"></i></div>
+                            <strong id="fs-stat-gps">0 / 0</strong>
+                        </article>
+                    </section>
+
+                    <div class="fs-tabs" role="tablist">
+                        <button type="button" class="fs-tab-btn active" data-fs-tab="conduct"><i data-lucide="clipboard-pen-line"></i> Conduct House-to-House Survey</button>
+                        <button type="button" class="fs-tab-btn" data-fs-tab="campaigns"><i data-lucide="bar-chart-2"></i> Campaigns &amp; Progress Monitoring</button>
+                    </div>
+
+                    <!-- Tab 1: Conduct House-to-House Survey -->
+                    <section class="data-panel" id="fs-pane-conduct">
+                        <form id="fs-survey-form" novalidate>
+                            <div class="fs-consent-card">
+                                <label class="fs-consent-label">
+                                    <input type="checkbox" id="fs-consent-checkbox" name="consent_given" required>
+                                    <span>
+                                        <strong>Data Privacy Act of 2012 (Republic Act No. 10173) — Informed Consent Required:</strong>
+                                        I confirm that the resident or authorized household representative has been informed of the purpose of this barangay house-to-house survey and voluntarily consents to the collection and secure storage of their personal and household information in the SmartBarangay central database.
+                                    </span>
+                                </label>
+                            </div>
+
+                            <div class="fs-form-grid">
+                                <div class="fs-field fs-full">
+                                    <label for="fs-campaign-select">Survey Campaign / Assignment (Optional)</label>
+                                    <select id="fs-campaign-select" name="campaign_id">
+                                        <option value="">General House-to-House Survey (No specific campaign)</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-full-name">Resident Full Name *</label>
+                                    <input type="text" id="fs-full-name" name="full_name" placeholder="e.g., Juan Dela Cruz" required>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-household-role">Household Role *</label>
+                                    <select id="fs-household-role" name="household_role">
+                                        <option value="Head">Household Head</option>
+                                        <option value="Member">Household Member</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-household-no">Household Number (leave blank to auto-assign)</label>
+                                    <input type="text" id="fs-household-no" name="household" placeholder="e.g., HH-0105">
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-family-no">Family No. (Optional)</label>
+                                    <input type="text" id="fs-family-no" name="family_no" placeholder="e.g., FAM-01">
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-purok">Purok / Sitio *</label>
+                                    <select id="fs-purok" name="purok" required>
+                                        <option value="Purok 1">Purok 1</option>
+                                        <option value="Purok 2">Purok 2</option>
+                                        <option value="Purok 3">Purok 3</option>
+                                        <option value="Purok 4">Purok 4</option>
+                                        <option value="Purok 5">Purok 5</option>
+                                        <option value="Purok 6">Purok 6</option>
+                                        <option value="Purok 7">Purok 7</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-address">Street / House Address *</label>
+                                    <input type="text" id="fs-address" name="address" placeholder="e.g., Blk 2 Lot 5, Barangay Don Felipe Larrazabal" required>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-dob">Date of Birth (auto-calculates Age)</label>
+                                    <input type="date" id="fs-dob" name="date_of_birth">
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-age">Age *</label>
+                                    <input type="number" id="fs-age" name="age" min="1" max="120" placeholder="Auto-filled from DOB or enter manually" required>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-gender">Sex / Gender *</label>
+                                    <select id="fs-gender" name="gender" required>
+                                        <option value="">Select sex / gender</option>
+                                        <option value="Female">Female</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-marital">Civil Status</label>
+                                    <select id="fs-marital" name="marital_status">
+                                        <option value="Single">Single</option>
+                                        <option value="Married">Married</option>
+                                        <option value="Widowed">Widowed</option>
+                                        <option value="Separated">Separated</option>
+                                        <option value="Live-in">Live-in</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-phone">Contact Number</label>
+                                    <input type="text" id="fs-phone" name="phone" placeholder="09XX XXX XXXX">
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-email">Email Address (Optional)</label>
+                                    <input type="email" id="fs-email" name="email" placeholder="resident@example.com">
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-residence-type">Residence Type</label>
+                                    <select id="fs-residence-type" name="residence_type">
+                                        <option value="Owned">Owned</option>
+                                        <option value="Rented">Rented</option>
+                                        <option value="Living with Relatives">Living with Relatives</option>
+                                        <option value="Informal Settler">Informal Settler</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-education">Educational Attainment</label>
+                                    <select id="fs-education" name="educational_attainment">
+                                        <option value="">Select attainment</option>
+                                        <option value="Elementary">Elementary</option>
+                                        <option value="High School">High School</option>
+                                        <option value="Senior High School">Senior High School</option>
+                                        <option value="Vocational">Vocational</option>
+                                        <option value="College">College</option>
+                                        <option value="Post-Graduate">Post-Graduate</option>
+                                    </select>
+                                </div>
+
+                                <div class="fs-field fs-full">
+                                    <label>Sector &amp; Demographic Classifications</label>
+                                    <div class="fs-sector-grid">
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_voter"> Registered Voter</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_pwd"> PWD</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_senior" id="fs-is-senior"> Senior Citizen (60+)</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_solo_parent"> Solo Parent</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_4ps"> 4Ps Beneficiary</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_pregnant"> Pregnant</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_young_parent"> Young Parent</label>
+                                        <label class="fs-sector-chip"><input type="checkbox" name="is_lgbt"> LGBT</label>
+                                    </div>
+                                </div>
+
+                                <div class="fs-field fs-full">
+                                    <label>GPS-Assisted Location Tagging (Optional)</label>
+                                    <div class="fs-gps-box">
+                                        <button type="button" class="outline-button" id="fs-capture-gps-btn" style="height: 36px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px;">
+                                            <i data-lucide="locate-fixed"></i> Capture Current GPS
+                                        </button>
+                                        <span class="fs-gps-coords" id="fs-gps-display">No GPS tag captured yet</span>
+                                        <button type="button" class="outline-button" id="fs-clear-gps-btn" style="height: 32px; font-size: 12px;" hidden>Clear</button>
+                                        <input type="hidden" id="fs-latitude" name="latitude">
+                                        <input type="hidden" id="fs-longitude" name="longitude">
+                                    </div>
+                                </div>
+
+                                <div class="fs-field fs-full">
+                                    <label for="fs-notes">Field Notes / Remarks (Optional)</label>
+                                    <textarea id="fs-notes" name="notes" rows="2" placeholder="Optional household remarks, landmark, or verification notes..."></textarea>
+                                </div>
+                            </div>
+
+                            <div class="fs-dup-warning" id="fs-dup-warning" hidden>
+                                <div id="fs-dup-warning-text" style="font-weight: 600; margin-bottom: 6px;"></div>
+                                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
+                                    <input type="checkbox" id="fs-allow-dup-checkbox" name="allow_duplicate">
+                                    <span>Confirm this is a different resident (override duplicate warning)</span>
+                                </label>
+                            </div>
+
+                            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap;">
+                                <button type="button" class="outline-button" id="fs-reset-form-btn">Clear Form</button>
+                                <button type="submit" class="primary-button" id="fs-submit-survey-btn">
+                                    <i data-lucide="cloud-upload"></i> Submit &amp; Sync to Central Database
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <!-- Tab 2: Campaigns & Progress Monitoring -->
+                    <section id="fs-pane-campaigns" hidden>
+                        <div class="fs-campaign-grid" id="fs-campaigns-list">
+                            <div class="empty-state">Loading survey campaigns...</div>
+                        </div>
+
+                        <section class="data-panel">
+                            <div class="panel-heading" style="margin-bottom: 12px;">
+                                <h2>Recent Field Survey Submissions</h2>
+                                <span id="fs-responses-count" style="font-size: 12.5px; color: #64748B;">0 records</span>
+                            </div>
+                            <div class="resident-table-wrap">
+                                <table class="resident-table">
+                                    <thead>
+                                        <tr>
+                                            <th>RESIDENT</th>
+                                            <th>HOUSEHOLD</th>
+                                            <th>PUROK / ADDRESS</th>
+                                            <th>GPS TAG</th>
+                                            <th>CONSENT</th>
+                                            <th>COLLECTOR</th>
+                                            <th>SUBMITTED</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fs-responses-tbody">
+                                        <tr><td colspan="7" style="text-align: center; color: #64748B; padding: 20px;">No field survey submissions yet.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </section>
+
+                    <!-- Create Survey Campaign Modal (Barangay Captain / Secretary) -->
+                    <div class="fs-modal-overlay" id="fs-campaign-modal" hidden>
+                        <div class="fs-modal-box">
+                            <div class="fs-modal-head">
+                                <h2>Create Field Survey Campaign</h2>
+                                <button type="button" class="icon-button" id="fs-close-campaign-modal" aria-label="Close"><i data-lucide="x"></i></button>
+                            </div>
+                            <form id="fs-campaign-form" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;">
+                                <div class="fs-field">
+                                    <label for="fsc-title">Campaign Title *</label>
+                                    <input type="text" id="fsc-title" name="title" placeholder="e.g., Q4 2026 Purok 1 Household Census" required>
+                                </div>
+                                <div class="fs-form-grid">
+                                    <div class="fs-field">
+                                        <label for="fsc-purok">Target Purok</label>
+                                        <select id="fsc-purok" name="target_purok">
+                                            <option value="All Puroks">All Puroks</option>
+                                            <option value="Purok 1">Purok 1</option>
+                                            <option value="Purok 2">Purok 2</option>
+                                            <option value="Purok 3">Purok 3</option>
+                                            <option value="Purok 4">Purok 4</option>
+                                            <option value="Purok 5">Purok 5</option>
+                                            <option value="Purok 6">Purok 6</option>
+                                            <option value="Purok 7">Purok 7</option>
+                                        </select>
+                                    </div>
+                                    <div class="fs-field">
+                                        <label for="fsc-target">Target Households *</label>
+                                        <input type="number" id="fsc-target" name="target_households" min="1" max="50000" value="50" required>
+                                    </div>
+                                </div>
+                                <div class="fs-form-grid">
+                                    <div class="fs-field">
+                                        <label for="fsc-collector">Assign Collector / Official</label>
+                                        <select id="fsc-collector" name="assigned_collector">
+                                            <option value="">Any Authorized Official / Collector</option>
+                                        </select>
+                                    </div>
+                                    <div class="fs-field">
+                                        <label for="fsc-deadline">Target Deadline</label>
+                                        <input type="date" id="fsc-deadline" name="deadline">
+                                    </div>
+                                </div>
+                                <div class="fs-field">
+                                    <label for="fsc-desc">Instructions / Description</label>
+                                    <textarea id="fsc-desc" name="description" rows="2" placeholder="Optional scope or collector instructions..."></textarea>
+                                </div>
+                                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px;">
+                                    <button type="button" class="outline-button" id="fs-cancel-campaign-modal">Cancel</button>
+                                    <button type="submit" class="primary-button">Create &amp; Assign Campaign</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
@@ -439,6 +855,45 @@
                             </div>
                             <button class="rpt-gen-btn" type="button" data-open-report="concerns">Generate</button>
                         </article>
+                        <article class="rpt-card">
+                            <div class="rpt-card-head">
+                                <span class="rpt-card-icon"><i data-lucide="house"></i></span>
+                                <div class="rpt-card-text">
+                                    <h3>Household Profiling Report</h3>
+                                    <p>Household heads, members, seniors, PWD &amp; voters</p>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:8px;width:100%;">
+                                <a class="rpt-gen-btn" href="/api/reports/households?format=pdf" target="_blank" rel="noopener" style="text-decoration:none;text-align:center;flex:1;">PDF</a>
+                                <a class="rpt-gen-btn" href="/api/reports/households?format=xlsx" style="text-decoration:none;text-align:center;flex:1;background:#15803D;">Excel (.xlsx)</a>
+                            </div>
+                        </article>
+                        <article class="rpt-card">
+                            <div class="rpt-card-head">
+                                <span class="rpt-card-icon"><i data-lucide="map-pin"></i></span>
+                                <div class="rpt-card-text">
+                                    <h3>Field Survey Completion Report</h3>
+                                    <p>House-to-house campaigns, progress &amp; collector rates</p>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:8px;width:100%;">
+                                <a class="rpt-gen-btn" href="/api/reports/surveys?format=pdf" target="_blank" rel="noopener" style="text-decoration:none;text-align:center;flex:1;">PDF</a>
+                                <a class="rpt-gen-btn" href="/api/reports/surveys?format=xlsx" style="text-decoration:none;text-align:center;flex:1;background:#15803D;">Excel (.xlsx)</a>
+                            </div>
+                        </article>
+                        <article class="rpt-card">
+                            <div class="rpt-card-head">
+                                <span class="rpt-card-icon"><i data-lucide="bar-chart-3"></i></span>
+                                <div class="rpt-card-text">
+                                    <h3>Monthly &amp; Annual Performance</h3>
+                                    <p>Governance KPIs, service delivery &amp; forecast summary</p>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:8px;width:100%;">
+                                <a class="rpt-gen-btn" href="/api/reports/performance?format=pdf" target="_blank" rel="noopener" style="text-decoration:none;text-align:center;flex:1;">PDF</a>
+                                <a class="rpt-gen-btn" href="/api/reports/performance?format=xlsx" style="text-decoration:none;text-align:center;flex:1;background:#15803D;">Excel (.xlsx)</a>
+                            </div>
+                        </article>
                     </div>
                 </div>
 
@@ -544,20 +999,31 @@
                                         <form id="settings-general-form">
                                             <div class="settings-form-stack">
                                                 <label>Barangay Name
-                                                    <input name="barangay_name" value="Barangay Don Felipe Larrazabal" required>
+                                                    <input name="barangay_name" value="Barangay Don Felipe Larrazabal" placeholder="e.g., Barangay San Jose" required>
                                                 </label>
                                                 <label>Municipality / City
-                                                    <input name="municipality" value="Ormoc City" required>
+                                                    <input name="municipality" value="Ormoc City" placeholder="e.g., Ormoc City" required>
                                                 </label>
                                                 <label>Province
-                                                    <input name="province" value="Leyte" required>
+                                                    <input name="province" value="Leyte" placeholder="e.g., Leyte" required>
+                                                </label>
+                                                <label>Punong Barangay
+                                                    <input name="punong_barangay" value="Hon. Nenito S. Anonat" placeholder="e.g., Hon. Juan Dela Cruz" required>
                                                 </label>
                                                 <label>Contact Number
-                                                    <input name="contact_number" value="0917 123 4567">
+                                                    <input name="contact_number" value="0917 123 4567" placeholder="e.g., 09XX XXX XXXX">
                                                 </label>
                                                 <label>Email Address
-                                                    <input name="email_address" type="email" value="brgy.donfelipe@ormoc.gov.ph">
+                                                    <input name="email_address" type="email" value="brgy.donfelipe@ormoc.gov.ph" placeholder="e.g., barangay@lgu.gov.ph">
                                                 </label>
+                                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                                                    <label>Weather Latitude
+                                                        <input name="latitude" type="number" step="0.0001" value="11.0050">
+                                                    </label>
+                                                    <label>Weather Longitude
+                                                        <input name="longitude" type="number" step="0.0001" value="124.6075">
+                                                    </label>
+                                                </div>
                                             </div>
                                             <div class="settings-actions-row">
                                                 <button type="button" class="outline-button" id="settings-general-reset" style="height: 38px;">Reset</button>
@@ -658,7 +1124,50 @@
                                 </div>
 
                                 <div class="settings-tab-pane" id="sec-audit" hidden>
-                                    <div class="profile-activity-list" id="settings-audit-list"></div>
+                                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;">
+                                        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+                                            <small style="color:#64748B;font-size:11.5px;display:block;">Failed Logins (24h)</small>
+                                            <strong id="audit-stat-failed" style="font-size:20px;color:#B45309;">0</strong>
+                                        </div>
+                                        <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px 12px;">
+                                            <small style="color:#991B1B;font-size:11.5px;display:block;">Active Lockouts</small>
+                                            <strong id="audit-stat-lockouts" style="font-size:20px;color:#DC2626;">0</strong>
+                                        </div>
+                                        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 12px;">
+                                            <small style="color:#92400E;font-size:11.5px;display:block;">Critical Alerts</small>
+                                            <strong id="audit-stat-critical" style="font-size:20px;color:#D97706;">0</strong>
+                                        </div>
+                                        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 12px;">
+                                            <small style="color:#1E40AF;font-size:11.5px;display:block;">Total Audit Events</small>
+                                            <strong id="audit-stat-total" style="font-size:20px;color:#1D4ED8;">0</strong>
+                                        </div>
+                                    </div>
+                                    <div id="audit-lockouts-box" style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:10px;padding:12px 14px;margin-bottom:14px;" hidden>
+                                        <strong style="color:#991B1B;font-size:13px;display:block;margin-bottom:8px;">Locked Accounts (5+ Failed Login Attempts)</strong>
+                                        <div id="audit-lockouts-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+                                    </div>
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+                                        <select id="audit-severity-filter" style="padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px;">
+                                            <option value="all">All Severities</option>
+                                            <option value="critical">Critical Security Alerts</option>
+                                            <option value="warning">Warnings &amp; Failed Logins</option>
+                                            <option value="info">Info Activity</option>
+                                        </select>
+                                        <select id="audit-module-filter" style="padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px;">
+                                            <option value="all">All Modules</option>
+                                            <option value="Security">Security</option>
+                                            <option value="Auth">Auth</option>
+                                            <option value="Residents">Residents</option>
+                                            <option value="Field Surveys">Field Surveys</option>
+                                            <option value="Documents">Documents</option>
+                                            <option value="Officials">Officials</option>
+                                            <option value="Settings">Settings</option>
+                                        </select>
+                                        <button type="button" class="outline-button" id="audit-refresh-btn" style="height:34px;font-size:12.5px;padding:0 12px;">Refresh Logs</button>
+                                    </div>
+                                    <div class="profile-activity-list" id="settings-audit-list">
+                                        <div class="empty-state">Loading audit trail...</div>
+                                    </div>
                                 </div>
 
                                 <div class="settings-tab-pane" id="sec-access" hidden>
@@ -773,21 +1282,26 @@
                                 </div>
 
                                 <div class="settings-tab-pane" id="gov-analytics" hidden>
-                                    <div class="profile-quick-stats-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+                                    <div class="profile-quick-stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
                                         <div class="profile-stat-tile tile-blue">
                                             <div class="profile-stat-tile-head"><i data-lucide="shield-check"></i></div>
-                                            <strong>99.4%</strong>
-                                            <small>Data Quality Score</small>
+                                            <strong id="gov-stat-quality">--%</strong>
+                                            <small>Live Data Quality Score</small>
                                         </div>
                                         <div class="profile-stat-tile tile-green">
                                             <div class="profile-stat-tile-head"><i data-lucide="check-circle-2"></i></div>
-                                            <strong>Active</strong>
-                                            <small>Duplicate Prevention</small>
+                                            <strong id="gov-stat-verified">--%</strong>
+                                            <small>Verified Residents Rate</small>
                                         </div>
                                         <div class="profile-stat-tile tile-purple">
-                                            <div class="profile-stat-tile-head"><i data-lucide="file-check-2"></i></div>
-                                            <strong>4-Point</strong>
-                                            <small>Document Checklist</small>
+                                            <div class="profile-stat-tile-head"><i data-lucide="users"></i></div>
+                                            <strong id="gov-stat-dups">0</strong>
+                                            <small>Duplicate Records Flagged</small>
+                                        </div>
+                                        <div class="profile-stat-tile tile-blue">
+                                            <div class="profile-stat-tile-head"><i data-lucide="file-warning"></i></div>
+                                            <strong id="gov-stat-incomplete">0</strong>
+                                            <small>Incomplete Profiles</small>
                                         </div>
                                     </div>
                                 </div>
@@ -2139,7 +2653,11 @@
                 const topbarTitleEl = document.querySelector('#topbar-page-title');
                 if (topbarTitleEl) topbarTitleEl.textContent = dashTitleText;
             }
-            document.querySelector('#dashboard-subtitle').textContent = 'Barangay Don Felipe Larrazabal · Ormoc City, Leyte';
+            const savedBrgy = (() => { try { return JSON.parse(localStorage.getItem('smartbarangay_settings_v1') || '{}'); } catch { return {}; } })();
+            const subBrgyName = savedBrgy.barangay_name || 'Barangay Don Felipe Larrazabal';
+            const subMuni = savedBrgy.municipality || 'Ormoc City';
+            const subProv = savedBrgy.province || 'Leyte';
+            document.querySelector('#dashboard-subtitle').textContent = `${subBrgyName} · ${subMuni}, ${subProv}`;
             const reviewAlertsBtn = document.querySelector('[data-action="review-alerts"]');
             if (reviewAlertsBtn) reviewAlertsBtn.hidden = !allowedAccessSet.has('Concerns');
             const securitySettingsCard = document.querySelector('#settings-home .setting-card[data-setting="security"]');
@@ -2479,6 +2997,114 @@
             if (govSummaryEl) {
                 const statusCounts = Object.entries(summary.concern_statuses || {}).map(([status, count]) => `${status}: ${count}`).join(' · ');
                 govSummaryEl.textContent = statusCounts || 'No concern records require review.';
+            }
+
+            // Gender Distribution (compact proportional bar inside Resident Demographics)
+            const genderEl = document.querySelector('#gender-distribution-chart');
+            if (genderEl) {
+                const gd = summary.gender_distribution || {};
+                const fCnt = gd.Female || 0;
+                const mCnt = gd.Male || 0;
+                const oCnt = gd.Other || 0;
+                const gTotal = fCnt + mCnt + oCnt;
+                const fPct = gTotal > 0 ? Math.round((fCnt / gTotal) * 100) : 0;
+                const mPct = gTotal > 0 ? Math.round((mCnt / gTotal) * 100) : 0;
+                const oPct = gTotal > 0 ? Math.max(0, 100 - fPct - mPct) : 0;
+                const gLabel = document.querySelector('#gender-total-label');
+                if (gLabel) gLabel.textContent = `${gTotal} residents`;
+                genderEl.innerHTML = `
+                    <div style="display:flex;justify-content:space-between;font-size:12px;color:#475569;flex-wrap:wrap;gap:6px;">
+                        <span><b style="color:#EC4899;">●</b> Female: <strong>${fCnt}</strong> (${fPct}%)</span>
+                        <span><b style="color:#2563EB;">●</b> Male: <strong>${mCnt}</strong> (${mPct}%)</span>
+                        ${oCnt > 0 ? `<span><b style="color:#8B5CF6;">●</b> Other: <strong>${oCnt}</strong> (${oPct}%)</span>` : ''}
+                    </div>
+                    <div style="display:flex;width:100%;height:9px;background:#F1F5F9;border-radius:999px;overflow:hidden;">
+                        <div style="width:${fPct}%;background:#EC4899;"></div>
+                        <div style="width:${mPct}%;background:#2563EB;"></div>
+                        ${oCnt > 0 ? `<div style="width:${oPct}%;background:#8B5CF6;"></div>` : ''}
+                    </div>
+                `;
+            }
+
+            // Special Sectors & Voter Statistics (#14)
+            const sec = summary.sector_stats || {};
+            const setTxt = (id, val) => { const el = document.querySelector(id); if (el) el.textContent = String(val ?? 0); };
+            setTxt('#sector-voter', sec.voter || 0);
+            setTxt('#sector-senior', sec.senior || 0);
+            setTxt('#sector-pwd', sec.pwd || 0);
+            setTxt('#sector-solo', sec.solo_parent || 0);
+            setTxt('#sector-4ps', sec.four_ps || 0);
+            setTxt('#sector-minors', sec.minors || 0);
+
+            // Predictive Analytics (#8)
+            const pred = summary.predictive_analytics || {};
+            const pPop = pred.population || {};
+            const pCert = pred.certificates || {};
+            const pSvc = pred.services || {};
+            setTxt('#pred-pop-3m', pPop.projected_3_months ?? summary.total_residents ?? 0);
+            setTxt('#pred-pop-growth', `+${pPop.growth_rate_3m_pct ?? 0}% (${pPop.trend || 'Stable'})`);
+            setTxt('#pred-pop-next', `Next month forecast: +${pPop.forecast_next_month_new ?? 0} new residents`);
+            setTxt('#pred-cert-total', pCert.forecast_next_month_total ?? 0);
+            setTxt('#pred-cert-top', `Top demand: ${pCert.top_certificate || '—'}`);
+            setTxt('#pred-service-top', pSvc.top_concern_category || 'General Services');
+            setTxt('#pred-concerns-next', `Projected concerns next month: ~${pSvc.forecast_next_month_concerns ?? 0}`);
+
+            const certBreakEl = document.querySelector('#pred-cert-breakdown');
+            if (certBreakEl) {
+                const items = pCert.breakdown || [];
+                certBreakEl.innerHTML = items.length ? items.map((c) => `
+                    <div>
+                        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;">
+                            <span style="color:#1E293B;font-weight:600;">${escapeHtml(c.document_type)}</span>
+                            <span style="color:#475569;">~${c.forecast_next_month}/mo (${c.share_pct}%)</span>
+                        </div>
+                        <div style="width:100%;height:7px;background:#E2E8F0;border-radius:999px;overflow:hidden;">
+                            <div style="height:100%;width:${Math.min(100, c.share_pct)}%;background:#2563EB;border-radius:999px;"></div>
+                        </div>
+                    </div>
+                `).join('') : '<div style="font-size:12.5px;color:#64748B;">Not enough certificate history yet to break down demand.</div>';
+            }
+
+            const insightsEl = document.querySelector('#pred-insights-list');
+            if (insightsEl) {
+                const ins = pred.insights || [];
+                insightsEl.innerHTML = ins.length
+                    ? ins.map((line) => `<li>${escapeHtml(line)}</li>`).join('')
+                    : '<li>Collecting baseline data for predictive forecasting.</li>';
+            }
+
+            // Survey Participation & Completion (#14)
+            const srv = summary.survey_stats || {};
+            setTxt('#dash-survey-rate-pill', `${srv.completion_rate ?? 0}% Surveyed`);
+            setTxt('#dash-survey-campaigns', srv.active_campaigns ?? 0);
+            setTxt('#dash-survey-hh', srv.surveyed_households ?? 0);
+            setTxt('#dash-survey-gps', srv.gps_tagged ?? 0);
+            const srvBar = document.querySelector('#dash-survey-bar');
+            if (srvBar) srvBar.style.width = `${Math.min(100, srv.completion_rate ?? 0)}%`;
+
+            // Weather & Emergency Monitoring Snapshot (#14)
+            const wxSum = summary.weather_summary || {};
+            setTxt('#dash-wx-alerts-count', `${wxSum.active_alerts ?? 0} recent alerts`);
+            const wxEl = document.querySelector('#dash-wx-summary');
+            if (wxEl) {
+                const tempTxt = wxSum.temperature_c != null ? `${Number(wxSum.temperature_c).toFixed(1)}°C` : 'Live feed ready';
+                const humTxt = wxSum.humidity_pct != null ? `Humidity ${wxSum.humidity_pct}%` : '';
+                const rainTxt = wxSum.rainfall_mm != null ? `Rain ${wxSum.rainfall_mm} mm` : '';
+                const telemetryLine = [tempTxt, humTxt, rainTxt].filter(Boolean).join(' · ');
+                const latest = wxSum.latest_alert;
+                wxEl.innerHTML = `
+                    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;padding:9px 12px;font-weight:600;color:#0F172A;">
+                        Live Telemetry: ${escapeHtml(telemetryLine)}
+                    </div>
+                    ${latest ? `
+                        <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:9px;padding:9px 12px;">
+                            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+                                <strong style="color:#991B1B;font-size:12.5px;">${escapeHtml(latest.title || 'Weather Advisory')}</strong>
+                                <span style="background:#FEE2E2;color:#B91C1C;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;">${escapeHtml(latest.severity || 'Advisory')}</span>
+                            </div>
+                        </div>
+                    ` : '<div style="font-size:12.5px;color:#15803D;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:9px 12px;">No active emergency weather alerts at this time.</div>'}
+                `;
             }
         };
         const loadDashboard = async () => {
@@ -3355,6 +3981,56 @@
                             </div>
                         </div>
                     `;
+
+                    // AI-Assisted Smart Governance Pre-Approval Panel (#9)
+                    let aiPanel = document.querySelector('#doc-ai-gov-panel');
+                    if (!aiPanel && detailsBox?.parentElement) {
+                        aiPanel = document.createElement('div');
+                        aiPanel.id = 'doc-ai-gov-panel';
+                        aiPanel.style.cssText = 'margin:12px 0;padding:12px 14px;border-radius:11px;border:1.5px solid #BFDBFE;background:#EFF6FF;font-size:12.5px;';
+                        detailsBox.insertAdjacentElement('afterend', aiPanel);
+                    }
+                    if (aiPanel && docRecord.id && aiPanel.dataset.loadedDocId !== String(docRecord.id)) {
+                        aiPanel.dataset.loadedDocId = String(docRecord.id);
+                        aiPanel.innerHTML = '<div style="color:#1E40AF;font-weight:600;">Running AI-Assisted Governance Pre-Approval Analysis...</div>';
+                        fetch(`/api/ai/governance/document-review/${encodeURIComponent(docRecord.id)}`)
+                            .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+                            .then(({ ok, d }) => {
+                                if (!ok || !d.data) {
+                                    aiPanel.innerHTML = '<div style="color:#64748B;">AI pre-approval check unavailable right now.</div>';
+                                    return;
+                                }
+                                const g = d.data;
+                                const tones = {
+                                    green: { bg: '#F0FDF4', bd: '#86EFAC', fg: '#166534', pill: '#DCFCE7' },
+                                    amber: { bg: '#FFFBEB', bd: '#FCD34D', fg: '#92400E', pill: '#FEF3C7' },
+                                    red: { bg: '#FEF2F2', bd: '#FCA5A5', fg: '#991B1B', pill: '#FEE2E2' }
+                                };
+                                const t = tones[g.tone] || tones.amber;
+                                aiPanel.style.background = t.bg;
+                                aiPanel.style.borderColor = t.bd;
+                                const badgeIcons = { pass: '✓', warn: '!', fail: '✕' };
+                                const badgeColors = { pass: '#15803D', warn: '#B45309', fail: '#B91C1C' };
+                                aiPanel.innerHTML = `
+                                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                                        <strong style="color:${t.fg};font-size:13px;">AI Smart Governance: ${escapeHtml(g.verdict_label)}</strong>
+                                        <span style="background:${t.pill};color:${t.fg};padding:2px 9px;border-radius:999px;font-weight:700;font-size:11.5px;">Confidence: ${g.score}/100</span>
+                                    </div>
+                                    <p style="margin:0 0 8px;color:#334155;line-height:1.45;">${escapeHtml(g.summary)}</p>
+                                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px;">
+                                        ${(g.checks || []).map((c) => `
+                                            <div style="background:#fff;border:1px solid #E2E8F0;border-radius:8px;padding:6px 9px;">
+                                                <div style="font-weight:700;color:${badgeColors[c.status] || '#334155'};font-size:11.5px;">${badgeIcons[c.status] || '•'} ${escapeHtml(c.title)}</div>
+                                                <div style="color:#475569;font-size:11px;margin-top:2px;">${escapeHtml(c.detail)}</div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                `;
+                            })
+                            .catch(() => {
+                                aiPanel.innerHTML = '<div style="color:#64748B;">AI pre-approval check unavailable right now.</div>';
+                            });
+                    }
 
                     const scorePill = document.querySelector('#doc-checklist-score-pill');
                     if (scorePill) {
@@ -4449,7 +5125,9 @@
                     throw new Error(result.error || 'Report could not be generated');
                 }
                 const blob = await response.blob();
-                const ext = formatChoice === 'pdf' ? 'pdf' : 'csv';
+                const dlFormat = formatChoice === 'pdf' ? 'pdf' : 'xlsx';
+                const ext = dlFormat;
+                dlParams.set('format', dlFormat);
                 const downloadUrl = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = downloadUrl;
@@ -4580,6 +5258,19 @@
                         });
                     }
                     if (tabBtn.dataset.tab === 'sec-audit') renderSettingsAuditLogs();
+                    if (tabBtn.dataset.tab === 'gov-analytics') {
+                        fetch('/api/ai/governance/quality')
+                            .then((r) => r.json())
+                            .then((res) => {
+                                const q = res.data || {};
+                                const setQ = (id, v) => { const el = document.querySelector(id); if (el) el.textContent = v; };
+                                setQ('#gov-stat-quality', `${q.data_quality_score ?? 0}%`);
+                                setQ('#gov-stat-verified', `${q.verified_rate ?? 0}%`);
+                                setQ('#gov-stat-dups', String(q.duplicate_records ?? 0));
+                                setQ('#gov-stat-incomplete', String(q.incomplete_records ?? 0));
+                            })
+                            .catch(() => {});
+                    }
                 });
             });
         });
@@ -4590,8 +5281,11 @@
             barangay_name: 'Barangay Don Felipe Larrazabal',
             municipality: 'Ormoc City',
             province: 'Leyte',
+            punong_barangay: 'Hon. Nenito S. Anonat',
             contact_number: '0917 123 4567',
             email_address: 'brgy.donfelipe@ormoc.gov.ph',
+            latitude: '11.0050',
+            longitude: '124.6075',
             logo_url: ''
         };
         const loadSavedSettings = () => {
@@ -4622,8 +5316,150 @@
             if (typeof saved.gov_dup === 'boolean' && document.querySelector('#gov-toggle-dup')) document.querySelector('#gov-toggle-dup').checked = saved.gov_dup;
             if (typeof saved.gov_req === 'boolean' && document.querySelector('#gov-toggle-req')) document.querySelector('#gov-toggle-req').checked = saved.gov_req;
             if (typeof saved.gov_smart === 'boolean' && document.querySelector('#gov-toggle-smart')) document.querySelector('#gov-toggle-smart').checked = saved.gov_smart;
+            const langSel = document.querySelector('#settings-lang-select');
+            if (langSel && saved.interface_language) langSel.value = saved.interface_language;
         };
+
+        // ====================================================================
+        // Working Multi-Language Support (#4): English / Cebuano / Filipino
+        // ====================================================================
+        const UI_TRANSLATIONS = {
+            en: {
+                nav: {
+                    Dashboard: 'Dashboard', Residents: 'Residents', 'Field Surveys': 'Field Surveys',
+                    'Manage Officials': 'Officials', Documents: 'Documents', Concerns: 'Concerns',
+                    Announcements: 'Announcements', 'Weather & Alerts': 'Weather & Alerts',
+                    Reports: 'Reports', Settings: 'Settings', Profile: 'Profile', logout: 'Logout'
+                },
+                sections: {
+                    Dashboard: 'Dashboard', Residents: 'Resident Management', 'Field Surveys': 'Smart Field Survey',
+                    'Manage Officials': 'Manage Barangay Officials', Documents: 'Document Processing',
+                    Concerns: 'Community Concerns', Announcements: 'Announcements',
+                    'Weather & Alerts': 'Weather & Emergency Monitoring', Reports: 'Reports & Records',
+                    Settings: 'Settings', Profile: 'My Profile'
+                },
+                kpi: ['TOTAL RESIDENTS', 'HOUSEHOLDS', 'DOCS ISSUED (CURRENT MONTH)', 'OPEN CONCERNS'],
+                panels: {
+                    registrations: 'Resident Registrations',
+                    demographics: 'Resident Demographics',
+                    docTypes: 'Document Requests by Type',
+                    concernsTrend: 'Concerns Trend',
+                    predictive: 'Predictive Analytics & Forecasting',
+                    surveysWx: 'Field Surveys & Weather Monitor'
+                }
+            },
+            ceb: {
+                nav: {
+                    Dashboard: 'Dashboard', Residents: 'Mga Lumulupyo', 'Field Surveys': 'Field Survey',
+                    'Manage Officials': 'Mga Opisyal', Documents: 'Mga Dokumento', Concerns: 'Mga Reklamo',
+                    Announcements: 'Mga Pahibalo', 'Weather & Alerts': 'Panahon ug Alerto',
+                    Reports: 'Mga Report', Settings: 'Mga Setting', Profile: 'Profil', logout: 'Pag-logout'
+                },
+                sections: {
+                    Dashboard: 'Dashboard sa Barangay', Residents: 'Pagdumala sa mga Lumulupyo', 'Field Surveys': 'Smart Field Survey (Balay-Balay)',
+                    'Manage Officials': 'Pagdumala sa mga Opisyal', Documents: 'Pagproseso sa Dokumento',
+                    Concerns: 'Mga Kabalaka sa Komunidad', Announcements: 'Mga Pahibalo sa Barangay',
+                    'Weather & Alerts': 'Pagbantay sa Panahon ug Emerhensya', Reports: 'Mga Report ug Rekord',
+                    Settings: 'Mga Setting sa Sistema', Profile: 'Akong Profil'
+                },
+                kpi: ['KINATIBUK-ANG LUMULUPYO', 'MGA PANIMALAY', 'DOKUMENTO KARONG BULANA', 'ABLI NGA REKLAMO'],
+                panels: {
+                    registrations: 'Pagparehistro sa mga Lumulupyo',
+                    demographics: 'Demograpiya sa Lumulupyo',
+                    docTypes: 'Gipangayo nga Dokumento',
+                    concernsTrend: 'Trend sa mga Reklamo',
+                    predictive: 'Predictive Analytics ug Pagbanabana',
+                    surveysWx: 'Field Survey ug Panahon'
+                }
+            },
+            fil: {
+                nav: {
+                    Dashboard: 'Dashboard', Residents: 'Mga Residente', 'Field Surveys': 'Field Survey',
+                    'Manage Officials': 'Mga Opisyal', Documents: 'Mga Dokumento', Concerns: 'Mga Ulat',
+                    Announcements: 'Mga Anunsyo', 'Weather & Alerts': 'Panahon at Alerto',
+                    Reports: 'Mga Ulat', Settings: 'Mga Setting', Profile: 'Profile', logout: 'Mag-logout'
+                },
+                sections: {
+                    Dashboard: 'Dashboard ng Barangay', Residents: 'Pamamahala ng Residente', 'Field Surveys': 'Smart Field Survey (Bahay-Bahay)',
+                    'Manage Officials': 'Pamamahala ng mga Opisyal', Documents: 'Pagproseso ng Dokumento',
+                    Concerns: 'Mga Suliranin ng Komunidad', Announcements: 'Mga Anunsyo ng Barangay',
+                    'Weather & Alerts': 'Pagsubaybay sa Panahon at Emerhensya', Reports: 'Mga Ulat at Talaan',
+                    Settings: 'Mga Setting ng Sistema', Profile: 'Aking Profile'
+                },
+                kpi: ['KABUUANG RESIDENTE', 'MGA SAMBAHAYAN', 'DOKUMENTO NGAYONG BUWAN', 'BUKAS NA ULAT'],
+                panels: {
+                    registrations: 'Rehistrasyon ng mga Residente',
+                    demographics: 'Demograpiya ng Residente',
+                    docTypes: 'Hiniling na Dokumento',
+                    concernsTrend: 'Trend ng mga Ulat',
+                    predictive: 'Predictive Analytics at Pagtataya',
+                    surveysWx: 'Field Survey at Panahon'
+                }
+            }
+        };
+
+        const applyInterfaceLanguage = (langCode) => {
+            const code = UI_TRANSLATIONS[langCode] ? langCode : 'en';
+            const dict = UI_TRANSLATIONS[code];
+            document.documentElement.lang = code === 'ceb' ? 'ceb' : (code === 'fil' ? 'tl' : 'en');
+
+            // 1. Sidebar Navigation
+            document.querySelectorAll('.sidebar .nav-item[data-section]').forEach((item) => {
+                const sec = item.dataset.section;
+                const span = item.querySelector('span');
+                if (span && dict.nav[sec]) span.textContent = dict.nav[sec];
+            });
+            const logoutSpan = document.querySelector('.sidebar .nav-item[data-action="logout"] span');
+            if (logoutSpan && dict.nav.logout) logoutSpan.textContent = dict.nav.logout;
+
+            // 2. Dashboard Headings & KPI Cards
+            const dashTitle = document.querySelector('#dashboard-title');
+            if (dashTitle) dashTitle.textContent = dict.sections.Dashboard;
+            const kpiLabels = document.querySelectorAll('#dashboard-view .metric-grid .metric-label');
+            kpiLabels.forEach((lbl, idx) => {
+                if (!dict.kpi[idx]) return;
+                const icon = lbl.querySelector('svg, i');
+                lbl.textContent = `${dict.kpi[idx]} `;
+                if (icon) lbl.appendChild(icon);
+            });
+
+            // 3. Dashboard Panel Titles
+            const panelMap = [
+                ['#dashboard-view .registration-panel h2', dict.panels.registrations],
+                ['#dashboard-view .age-panel h2', dict.panels.demographics],
+                ['#document-type-chart', dict.panels.docTypes, true],
+                ['#concerns-trend-chart', dict.panels.concernsTrend, true],
+                ['#pred-insights-list', dict.panels.predictive, true],
+                ['#dash-wx-summary', dict.panels.surveysWx, true]
+            ];
+            panelMap.forEach(([sel, text, useParentPanel]) => {
+                const el = document.querySelector(sel);
+                if (!el) return;
+                const h2 = useParentPanel ? el.closest('.panel')?.querySelector('.panel-heading h2') : el;
+                if (h2) h2.textContent = text;
+            });
+
+            // 4. Sync Active Topbar Title
+            const activeSec = document.querySelector('.nav-item.active[data-section]')?.dataset?.section || 'Dashboard';
+            const topbarTitle = document.querySelector('#topbar-page-title');
+            if (topbarTitle && dict.sections[activeSec]) {
+                topbarTitle.textContent = dict.sections[activeSec];
+            }
+
+            // 5. Sync Weather AI Language chip safely (deferred so TDZ never triggers)
+            const wxLangTarget = code === 'ceb' ? 'cebuano' : (code === 'fil' ? 'filipino' : 'english');
+            setTimeout(() => {
+                const wxChip = document.querySelector(`.wx-lang-chip[data-wx-lang="${wxLangTarget}"]`);
+                if (wxChip) wxChip.click();
+            }, 0);
+        };
+
         hydrateSettingsUI();
+        applyInterfaceLanguage((loadSavedSettings().interface_language) || 'en');
+
+        document.querySelector('#settings-lang-select')?.addEventListener('change', (e) => {
+            applyInterfaceLanguage(e.target.value);
+        });
 
         document.querySelector('#settings-logo-input')?.addEventListener('change', (event) => {
             const file = event.target.files[0];
@@ -4651,32 +5487,68 @@
             });
             if (!confirmed) return;
             const fd = new FormData(formEl);
-            saveSettingsStore({
+            const brgyPayload = {
                 barangay_name: fd.get('barangay_name'),
                 municipality: fd.get('municipality'),
                 province: fd.get('province'),
+                punong_barangay: fd.get('punong_barangay'),
                 contact_number: fd.get('contact_number'),
-                email_address: fd.get('email_address')
-            });
-            showToast('General settings saved');
+                email_address: fd.get('email_address'),
+                latitude: fd.get('latitude'),
+                longitude: fd.get('longitude')
+            };
+            saveSettingsStore(brgyPayload);
+            try {
+                const resp = await fetch('/api/settings/barangay', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(brgyPayload)
+                });
+                const subEl = document.querySelector('#dashboard-subtitle');
+                if (subEl && brgyPayload.barangay_name) {
+                    subEl.textContent = `${brgyPayload.barangay_name} · ${brgyPayload.municipality || ''}, ${brgyPayload.province || ''}`;
+                }
+                showToast(resp.ok ? 'Barangay profile saved to database!' : 'Saved locally (database sync pending)');
+            } catch {
+                showToast('General settings saved locally');
+            }
         });
+
+        // Load generalized barangay settings from backend database
+        fetch('/api/settings/barangay')
+            .then((r) => r.ok ? r.json() : null)
+            .then((res) => {
+                const cfg = res?.data;
+                if (!cfg) return;
+                const genForm = document.querySelector('#settings-general-form');
+                if (genForm) {
+                    ['barangay_name', 'municipality', 'province', 'punong_barangay', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
+                        if (genForm.elements[k] && cfg[k] !== undefined && cfg[k] !== null) genForm.elements[k].value = cfg[k];
+                    });
+                }
+                const subEl = document.querySelector('#dashboard-subtitle');
+                if (subEl && cfg.barangay_name) {
+                    subEl.textContent = `${cfg.barangay_name} · ${cfg.municipality || ''}, ${cfg.province || ''}`;
+                }
+            })
+            .catch(() => {});
 
         document.querySelector('#settings-general-reset')?.addEventListener('click', async () => {
             const genForm = document.querySelector('#settings-general-form');
             if (!genForm) return;
             const confirmed = await showConfirmModal({
-                title: 'Reset Barangay Profile?',
-                message: 'Do you want to reset the barangay profile fields back to their default values?',
-                confirmText: 'Yes, Reset',
+                title: 'Clear Barangay Profile Form?',
+                message: 'Clear all Barangay Profile fields so you can enter another barangay\'s details? (Click Save Changes afterwards to apply.)',
+                confirmText: 'Yes, Clear Form',
                 cancelText: 'No',
                 tone: 'warning',
                 icon: 'rotate-ccw'
             });
             if (!confirmed) return;
-            Object.entries(defaultGeneralSettings).forEach(([k, defVal]) => {
-                if (k !== 'logo_url' && genForm.elements[k]) genForm.elements[k].value = defVal;
+            ['barangay_name', 'municipality', 'province', 'punong_barangay', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
+                if (genForm.elements[k]) genForm.elements[k].value = '';
             });
-            showToast('Form reset to default barangay profile');
+            showToast('Form cleared — enter your barangay details and click Save Changes');
         });
 
         document.querySelectorAll('.settings-save-pref-btn').forEach((btn) => {
@@ -4690,11 +5562,14 @@
                     icon: 'save'
                 });
                 if (!confirmed) return;
+                const chosenLang = document.querySelector('#settings-lang-select')?.value || 'en';
                 saveSettingsStore({
+                    interface_language: chosenLang,
                     gov_dup: Boolean(document.querySelector('#gov-toggle-dup')?.checked),
                     gov_req: Boolean(document.querySelector('#gov-toggle-req')?.checked),
                     gov_smart: Boolean(document.querySelector('#gov-toggle-smart')?.checked)
                 });
+                applyInterfaceLanguage(chosenLang);
                 showToast('Settings saved successfully');
             });
         });
@@ -4703,6 +5578,7 @@
         const RBAC_MODULES = [
             { key: 'Dashboard', label: 'Dashboard', desc: 'Overview metrics & analytics', icon: 'home' },
             { key: 'Residents', label: 'Residents', desc: 'Resident registry & households', icon: 'users' },
+            { key: 'Field Surveys', label: 'Field Surveys', desc: 'House-to-house survey & GPS tagging', icon: 'clipboard-list' },
             { key: 'Manage Officials', label: 'Officials', desc: 'Register & manage officials', icon: 'user-round-cog' },
             { key: 'Documents', label: 'Documents', desc: 'Verify & issue certificates', icon: 'file-text' },
             { key: 'Concerns', label: 'Concerns', desc: 'Track & resolve concerns', icon: 'megaphone' },
@@ -4724,7 +5600,7 @@
                 id: 'admin',
                 name: 'Barangay Secretary',
                 description: 'Manage residents, documents, concerns & reports',
-                modules: ['Dashboard', 'Residents', 'Documents', 'Reports', 'Settings']
+                modules: ['Dashboard', 'Residents', 'Field Surveys', 'Documents', 'Reports', 'Settings']
             },
             {
                 id: 'barangay-official',
@@ -5040,22 +5916,106 @@
         document.querySelector('#settings-add-role-btn')?.addEventListener('click', () => {
             openRolePermModal(null);
         });
-        const renderSettingsAuditLogs = () => {
+        const renderSettingsAuditLogs = async () => {
             const listEl = document.querySelector('#settings-audit-list');
             if (!listEl) return;
-            const nowStr = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-            const entries = [
-                { title: 'Admin Session Verified', detail: `${(currentUserData && currentUserData.email) || 'Administrator'} · RBAC access confirmed`, time: nowStr },
-                { title: 'Resident Registry Checked', detail: `${residentData.length} residents synchronized with household isolation`, time: nowStr },
-                { title: 'AI Governance Validation Active', detail: 'Duplicate resident prevention and 4-point document checklist enabled', time: nowStr }
-            ];
-            listEl.innerHTML = entries.map((e) => `
-                <div class="profile-activity-item">
-                    <div><strong>${escapeHtml(e.title)}</strong><small>${escapeHtml(e.detail)}</small></div>
-                    <span style="font-size: 11.5px; color: #64748B; white-space: nowrap;">${escapeHtml(e.time)}</span>
-                </div>
-            `).join('');
+            const sevFilter = document.querySelector('#audit-severity-filter')?.value || 'all';
+            const modFilter = document.querySelector('#audit-module-filter')?.value || 'all';
+            listEl.innerHTML = '<div class="empty-state">Loading real-time audit logs...</div>';
+            try {
+                const qs = new URLSearchParams({ severity: sevFilter, module: modFilter });
+                const resp = await fetch(`/api/security/audit-logs?${qs.toString()}`);
+                const result = await resp.json();
+                if (!resp.ok) {
+                    listEl.innerHTML = `<div class="empty-state">${escapeHtml(result.error || 'Could not load audit logs')}</div>`;
+                    return;
+                }
+                const data = result.data || {};
+                const summary = data.summary || {};
+                const lockouts = data.lockouts || [];
+                const logs = data.logs || [];
+
+                const setStat = (id, val) => { const el = document.querySelector(id); if (el) el.textContent = String(val ?? 0); };
+                setStat('#audit-stat-failed', summary.failed_logins_24h);
+                setStat('#audit-stat-lockouts', summary.active_lockouts);
+                setStat('#audit-stat-critical', summary.critical_alerts);
+                setStat('#audit-stat-total', summary.total_events);
+
+                const lockBox = document.querySelector('#audit-lockouts-box');
+                const lockList = document.querySelector('#audit-lockouts-list');
+                if (lockBox && lockList) {
+                    if (!lockouts.length) {
+                        lockBox.hidden = true;
+                        lockList.innerHTML = '';
+                    } else {
+                        lockBox.hidden = false;
+                        lockList.innerHTML = lockouts.map((lk) => `
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid #FECACA;border-radius:8px;padding:8px 12px;flex-wrap:wrap;">
+                                <div style="font-size:12.5px;color:#7F1D1D;">
+                                    <strong>${escapeHtml(lk.email)}</strong>
+                                    <span style="margin-left:6px;color:#991B1B;">(${lk.attempts} failed attempts · IP ${escapeHtml(lk.last_ip || 'unknown')} · ${lk.remaining_minutes}m left)</span>
+                                </div>
+                                <button type="button" class="outline-button audit-unlock-btn" data-email="${escapeHtml(lk.email)}" style="height:30px;font-size:12px;padding:0 10px;border-color:#DC2626;color:#DC2626;">Unlock Account</button>
+                            </div>
+                        `).join('');
+                    }
+                }
+
+                if (!logs.length) {
+                    listEl.innerHTML = '<div class="empty-state">No audit log events recorded for this filter yet.</div>';
+                    return;
+                }
+
+                const sevStyles = {
+                    critical: 'background:#FEE2E2;color:#B91C1C;',
+                    warning: 'background:#FEF3C7;color:#B45309;',
+                    info: 'background:#DBEAFE;color:#1D4ED8;'
+                };
+                listEl.innerHTML = logs.map((e) => {
+                    const sev = String(e.severity || 'info').toLowerCase();
+                    const pillStyle = sevStyles[sev] || sevStyles.info;
+                    const ts = e.created_at ? new Date(e.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+                    const actor = e.actor_name || e.actor_email || 'System';
+                    const ip = e.ip_address ? ` · IP ${e.ip_address}` : '';
+                    return `
+                        <div class="profile-activity-item">
+                            <div>
+                                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                                    <span style="${pillStyle}padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;text-transform:uppercase;">${escapeHtml(sev)}</span>
+                                    <strong style="font-size:13px;">${escapeHtml(e.action || 'ACTIVITY')}</strong>
+                                    <span style="font-size:11.5px;color:#64748B;">[${escapeHtml(e.module || 'System')}]</span>
+                                </div>
+                                <small style="display:block;color:#334155;">${escapeHtml(e.details || '')}</small>
+                                <small style="display:block;color:#64748B;font-size:11px;margin-top:2px;">By ${escapeHtml(actor)}${escapeHtml(ip)}</small>
+                            </div>
+                            <span style="font-size: 11.5px; color: #64748B; white-space: nowrap;">${escapeHtml(ts)}</span>
+                        </div>
+                    `;
+                }).join('');
+            } catch {
+                listEl.innerHTML = '<div class="empty-state">Could not reach the audit logs API.</div>';
+            }
         };
+        document.querySelector('#audit-severity-filter')?.addEventListener('change', renderSettingsAuditLogs);
+        document.querySelector('#audit-module-filter')?.addEventListener('change', renderSettingsAuditLogs);
+        document.querySelector('#audit-refresh-btn')?.addEventListener('click', renderSettingsAuditLogs);
+        document.querySelector('#audit-lockouts-list')?.addEventListener('click', async (event) => {
+            const btn = event.target.closest('.audit-unlock-btn');
+            if (!btn) return;
+            const email = btn.dataset.email;
+            try {
+                const resp = await fetch('/api/security/unlock', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const res = await resp.json();
+                showToast(resp.ok ? `Unlocked ${email}` : (res.error || 'Could not unlock account'));
+                if (resp.ok) renderSettingsAuditLogs();
+            } catch {
+                showToast('Could not reach server');
+            }
+        });
 
         // Settings -> Archives Hub (Archived Residents, Documents, Announcements, Officials)
         const loadSettingsArchives = async () => {
@@ -5337,6 +6297,11 @@
                 a.click();
                 a.remove();
                 URL.revokeObjectURL(url);
+                fetch('/api/security/log-backup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ details: `Downloaded JSON system backup (${snapshot.residents.length} residents, ${snapshot.documents.length} documents).` })
+                }).catch(() => {});
                 showToast('System backup downloaded');
             } catch {
                 showToast('Could not generate backup');
@@ -5361,11 +6326,36 @@
             const file = inputEl.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.addEventListener('load', () => {
+            reader.addEventListener('load', async () => {
                 try {
                     const parsed = JSON.parse(reader.result);
-                    const count = Array.isArray(parsed.residents) ? parsed.residents.length : 0;
-                    showToast(`Backup validated (${count} residents found)`);
+                    const resCount = Array.isArray(parsed.residents) ? parsed.residents.length : 0;
+                    const annCount = Array.isArray(parsed.announcements) ? parsed.announcements.length : 0;
+                    const confirmed = await showConfirmModal({
+                        title: 'Restore Database Snapshot?',
+                        message: `Restore missing records from this backup (${resCount} residents, ${annCount} announcements)? Existing records will be preserved safely.`,
+                        confirmText: 'Yes, Restore Safely',
+                        cancelText: 'Cancel',
+                        tone: 'warning',
+                        icon: 'rotate-ccw'
+                    });
+                    if (!confirmed) return;
+                    showToast('Restoring backup records to database...');
+                    const resp = await fetch('/api/system/restore', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(parsed)
+                    });
+                    const res = await resp.json();
+                    if (!resp.ok) {
+                        showToast(res.error || 'Database restore failed');
+                        return;
+                    }
+                    const r = res.data?.restored || {};
+                    const sk = res.data?.skipped || 0;
+                    showToast(`Restore complete: +${r.residents || 0} residents, +${r.announcements || 0} announcements (${sk} existing skipped)`);
+                    loadDashboard();
+                    loadResidents();
                 } catch {
                     showToast('Invalid JSON backup file');
                 }
@@ -6410,6 +7400,7 @@
         const topbarSectionTitles = {
             Dashboard: 'Dashboard',
             Residents: 'Resident Management',
+            'Field Surveys': 'Smart Field Survey',
             'Manage Officials': 'Manage Barangay Officials',
             Documents: 'Document Processing',
             Concerns: 'Community Concerns',
@@ -6422,6 +7413,12 @@
         const syncTopbarForSection = (section, customLabel = null) => {
             const topbarTitle = document.querySelector('#topbar-page-title');
             if (!topbarTitle) return;
+            const curLang = (loadSavedSettings().interface_language) || 'en';
+            const translated = UI_TRANSLATIONS[curLang]?.sections?.[section];
+            if (translated) {
+                topbarTitle.textContent = translated;
+                return;
+            }
             if (customLabel) {
                 topbarTitle.textContent = customLabel;
                 return;
@@ -6431,7 +7428,7 @@
         };
         syncTopbarForSection('Dashboard');
 
-        const navigationViews = { Dashboard: 'dashboard-view', 'Manage Officials': 'manage-officials-view', Residents: 'residents-view', Documents: 'documents-view', Concerns: 'concerns-view', Announcements: 'announcements-view', 'Weather & Alerts': 'weather-alerts-view', Reports: 'reports-view', Settings: 'settings-view', Profile: 'profile-view' };
+        const navigationViews = { Dashboard: 'dashboard-view', 'Manage Officials': 'manage-officials-view', Residents: 'residents-view', 'Field Surveys': 'field-surveys-view', Documents: 'documents-view', Concerns: 'concerns-view', Announcements: 'announcements-view', 'Weather & Alerts': 'weather-alerts-view', Reports: 'reports-view', Settings: 'settings-view', Profile: 'profile-view' };
         document.querySelectorAll('.nav-item[data-section]').forEach((item) => item.addEventListener('click', (event) => {
             event.preventDefault();
             const section = item.dataset.section;
@@ -6446,6 +7443,7 @@
             document.querySelectorAll('.app-view, #dashboard-view, #official-dashboard-view, #residents-view').forEach((view) => { view.hidden = view.id !== selectedView; });
             if (section === 'Dashboard') { loadDashboard(); }
             if (section === 'Residents') loadResidents();
+            if (section === 'Field Surveys') loadFieldSurveys();
             if (section === 'Manage Officials') loadOfficials();
             if (section === 'Profile') { renderAdminProfileView(); lucide.createIcons(); }
             if (section === 'Settings') openSettingsPanel('home');
@@ -7586,15 +8584,17 @@
                 return;
             }
             try {
-                const [docRes, conRes, wxRes] = await Promise.all([
+                const [docRes, conRes, wxRes, secRes] = await Promise.all([
                     allowDoc ? fetch('/api/documents').catch(() => null) : Promise.resolve(null),
                     allowCon ? fetch('/api/concerns').catch(() => null) : Promise.resolve(null),
-                    allowWx ? fetch('/api/weather-alerts').catch(() => null) : Promise.resolve(null)
+                    allowWx ? fetch('/api/weather-alerts').catch(() => null) : Promise.resolve(null),
+                    allowedAccessSet.has('Settings') ? fetch('/api/security/alerts').catch(() => null) : Promise.resolve(null)
                 ]);
 
                 const docs = allowDoc ? ((docRes && docRes.ok) ? ((await docRes.json()).data || []) : (pageData.Documents || [])) : [];
                 const concerns = allowCon ? ((conRes && conRes.ok) ? ((await conRes.json()).data || []) : (pageData.Concerns || [])) : [];
                 const wxAlerts = allowWx ? ((wxRes && wxRes.ok) ? ((await wxRes.json()).data || []) : (pageData['Weather & Alerts'] || [])) : [];
+                const secAlerts = (secRes && secRes.ok) ? ((await secRes.json()).data || []) : [];
 
                 const items = [];
 
@@ -7686,6 +8686,24 @@
                         raw: adv
                     });
                 }
+
+                // 4. Security Alerts (failed logins, account lockouts, RBAC changes)
+                secAlerts.forEach((sa) => {
+                    const sev = String(sa.severity || 'warning').toLowerCase();
+                    const ts = sa.created_at;
+                    items.push({
+                        key: `security:${sa.id || sa.created_at}`,
+                        type: 'concern',
+                        recordId: sa.id || 'security',
+                        title: `Security Alert: ${sa.action || 'Suspicious Activity'}`,
+                        subtitle: sa.details || 'Review Settings -> Security & Access -> Audit Logs',
+                        statusLabel: sev === 'critical' ? 'Critical Security' : 'Security Warning',
+                        statusTone: sev === 'critical' ? 'danger' : 'warn',
+                        timeMs: parseNotifTimestamp(ts),
+                        timeLabel: smartBarangayTime.formatDate(ts) || 'Recent',
+                        raw: sa
+                    });
+                });
 
                 // Sort: Unread first, then newest first
                 items.sort((a, b) => {
@@ -8383,6 +9401,394 @@
             }
         });
 
+        // ====================================================================
+        // Smart Field Survey Module (#1)
+        // ====================================================================
+        let fieldSurveyState = { campaigns: [], responses: [], collectors: [], can_manage: false, summary: {} };
+        let fieldSurveyTabInitialized = false;
+
+        const switchFieldSurveyTab = (tabName) => {
+            document.querySelectorAll('[data-fs-tab]').forEach((btn) => {
+                btn.classList.toggle('active', btn.dataset.fsTab === tabName);
+            });
+            const conductPane = document.querySelector('#fs-pane-conduct');
+            const campaignsPane = document.querySelector('#fs-pane-campaigns');
+            if (conductPane) conductPane.hidden = tabName !== 'conduct';
+            if (campaignsPane) campaignsPane.hidden = tabName !== 'campaigns';
+        };
+        document.querySelectorAll('[data-fs-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => switchFieldSurveyTab(btn.dataset.fsTab));
+        });
+
+        const renderFieldSurveyUI = () => {
+            const { campaigns, responses, collectors, can_manage, summary } = fieldSurveyState;
+            const newBtn = document.querySelector('#fs-open-campaign-modal-btn');
+            if (newBtn) newBtn.hidden = !can_manage;
+            const conductTabBtn = document.querySelector('[data-fs-tab="conduct"]');
+            if (conductTabBtn) conductTabBtn.hidden = can_manage;
+            const fsTabsBar = document.querySelector('#field-surveys-view .fs-tabs');
+            if (fsTabsBar) fsTabsBar.hidden = can_manage;
+            if (!fieldSurveyTabInitialized || can_manage) {
+                fieldSurveyTabInitialized = true;
+                switchFieldSurveyTab(can_manage ? 'campaigns' : 'conduct');
+            }
+
+            const setText = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
+            setText('#fs-stat-campaigns', String(summary.active_campaigns ?? 0));
+            setText('#fs-stat-households', String(summary.unique_households ?? 0));
+            setText('#fs-stat-completion', `${summary.overall_completion_rate ?? 0}%`);
+            setText('#fs-stat-gps', `${summary.gps_tagged_count ?? 0} / ${summary.consent_verified_count ?? 0}`);
+            setText('#fs-responses-count', `${responses.length} submission${responses.length === 1 ? '' : 's'}`);
+
+            // Populate campaign selector in survey form
+            const campSelect = document.querySelector('#fs-campaign-select');
+            if (campSelect) {
+                const prevVal = campSelect.value;
+                const activeCamps = campaigns.filter((c) => c.status === 'Active');
+                campSelect.innerHTML = '<option value="">General House-to-House Survey (No specific campaign)</option>' +
+                    activeCamps.map((c) => {
+                        const mineTag = c.is_assigned_to_me ? ' ★ Assigned to You' : '';
+                        const dueTag = c.deadline ? ` · Due ${c.deadline}` : '';
+                        return `<option value="${escapeHtml(String(c.id))}">${escapeHtml(c.title)} (${escapeHtml(c.target_purok || 'All Puroks')} · ${c.completed_households}/${c.target_households} HH${dueTag})${mineTag}</option>`;
+                    }).join('');
+                if (prevVal && [...campSelect.options].some((o) => o.value === prevVal)) {
+                    campSelect.value = prevVal;
+                }
+            }
+
+            // Populate collector dropdown in Create Campaign Modal
+            const colSelect = document.querySelector('#fsc-collector');
+            if (colSelect) {
+                colSelect.innerHTML = '<option value="">Any Authorized Official / Collector</option>' +
+                    collectors.map((col) => {
+                        const label = `${col.full_name}${col.position ? ` (${col.position})` : ''}`;
+                        return `<option value="${escapeHtml(col.email || '')}" data-id="${escapeHtml(String(col.id || ''))}" data-name="${escapeHtml(col.full_name || '')}">${escapeHtml(label)}</option>`;
+                    }).join('');
+            }
+
+            // Render Campaign Cards
+            const campList = document.querySelector('#fs-campaigns-list');
+            if (campList) {
+                if (!campaigns.length) {
+                    campList.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;">No survey campaigns yet. ' + (can_manage ? 'Click "New Survey Campaign" to assign a house-to-house survey.' : 'You can still submit a General House-to-House Survey on the first tab.') + '</div>';
+                } else {
+                    campList.innerHTML = campaigns.map((c) => {
+                        const stLower = String(c.status || 'Active').toLowerCase();
+                        const statusBadge = `<span class="fs-badge ${escapeHtml(stLower)}">${escapeHtml(c.status || 'Active')}</span>`;
+                        const overdueBadge = c.is_overdue ? '<span class="fs-badge overdue">Overdue</span>' : '';
+                        const mineBadge = c.is_assigned_to_me ? '<span class="fs-badge mine">Assigned to You</span>' : '';
+                        const manageBtns = can_manage ? `
+                            ${c.status === 'Active' ? `<button type="button" class="outline-button fs-camp-status-btn" data-id="${escapeHtml(String(c.id))}" data-status="Completed" style="height:32px;font-size:12px;">Mark Completed</button>` : ''}
+                            ${c.status === 'Active' ? `<button type="button" class="outline-button fs-camp-status-btn" data-id="${escapeHtml(String(c.id))}" data-status="Paused" style="height:32px;font-size:12px;">Pause</button>` : ''}
+                            ${c.status !== 'Active' ? `<button type="button" class="outline-button fs-camp-status-btn" data-id="${escapeHtml(String(c.id))}" data-status="Active" style="height:32px;font-size:12px;">Resume</button>` : ''}
+                        ` : '';
+                        return `
+                            <article class="fs-campaign-card ${c.is_assigned_to_me ? 'is-mine' : ''}">
+                                <div class="fs-campaign-top">
+                                    <div>
+                                        <small style="font-family:'JetBrains Mono',monospace;color:#64748B;">${escapeHtml(c.campaign_code || `SRV-${c.id}`)}</small>
+                                        <h3 style="margin:2px 0 0;font-size:15px;color:#0F172A;">${escapeHtml(c.title || 'Untitled Campaign')}</h3>
+                                    </div>
+                                    <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+                                        ${statusBadge}${overdueBadge}${mineBadge}
+                                    </div>
+                                </div>
+                                ${c.description ? `<p style="margin:0;font-size:12.5px;color:#475569;">${escapeHtml(c.description)}</p>` : ''}
+                                <div>
+                                    <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:#1E293B;margin-bottom:5px;">
+                                        <span>${c.completed_households} / ${c.target_households} Households (${c.completed_residents} residents)</span>
+                                        <span>${c.completion_rate}%</span>
+                                    </div>
+                                    <div class="fs-progress-track"><div class="fs-progress-fill" style="width:${c.completion_rate}%;"></div></div>
+                                </div>
+                                <div class="fs-campaign-meta">
+                                    <div><strong>Purok:</strong> ${escapeHtml(c.target_purok || 'All Puroks')}</div>
+                                    <div><strong>Deadline:</strong> ${escapeHtml(c.deadline || 'No deadline')}</div>
+                                    <div style="grid-column: 1 / -1;"><strong>Collector:</strong> ${escapeHtml(c.assigned_collector_name || 'Any Authorized Collector')}</div>
+                                </div>
+                                <div class="fs-campaign-actions">
+                                    ${(!can_manage && c.status === 'Active') ? `<button type="button" class="primary-button fs-start-survey-btn" data-id="${escapeHtml(String(c.id))}" data-purok="${escapeHtml(c.target_purok || '')}" style="height:32px;font-size:12px;padding:0 12px;">Conduct Survey</button>` : ''}
+                                    ${manageBtns}
+                                </div>
+                            </article>
+                        `;
+                    }).join('');
+                }
+            }
+
+            // Render Recent Submissions Table
+            const tbody = document.querySelector('#fs-responses-tbody');
+            if (tbody) {
+                if (!responses.length) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748B;padding:20px;">No field survey submissions yet.</td></tr>';
+                } else {
+                    tbody.innerHTML = responses.slice(0, 50).map((r) => {
+                        const hasGps = r.latitude != null && r.longitude != null && r.latitude !== '' && r.longitude !== '';
+                        const gpsHtml = hasGps
+                            ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(r.latitude)},${encodeURIComponent(r.longitude)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-size:12px;font-family:'JetBrains Mono',monospace;">${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}</a>`
+                            : '<span style="color:#94A3B8;font-size:12px;">Not tagged</span>';
+                        const consentHtml = r.consent_given !== false
+                            ? '<span class="fs-badge completed">RA 10173 Verified</span>'
+                            : '<span class="fs-badge overdue">Missing</span>';
+                        const dt = r.submitted_at ? new Date(r.submitted_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+                        return `
+                            <tr>
+                                <td><strong>${escapeHtml(r.resident_name || '—')}</strong></td>
+                                <td>${escapeHtml(r.household || '—')}</td>
+                                <td>${escapeHtml(r.address || r.purok || '—')}</td>
+                                <td>${gpsHtml}</td>
+                                <td>${consentHtml}</td>
+                                <td>${escapeHtml(r.collector_name || '—')}</td>
+                                <td style="white-space:nowrap;font-size:12px;color:#64748B;">${escapeHtml(dt)}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+            if (window.lucide) lucide.createIcons();
+        };
+
+        const loadFieldSurveys = async () => {
+            try {
+                const resp = await fetch('/api/surveys/overview');
+                const result = await resp.json();
+                if (!resp.ok) {
+                    showToast(result.error || 'Could not load field surveys');
+                    return;
+                }
+                fieldSurveyState = result.data || fieldSurveyState;
+                renderFieldSurveyUI();
+            } catch {
+                showToast('Could not reach the Field Surveys API');
+            }
+        };
+
+        // Auto-calculate Age & Senior status from Date of Birth
+        document.querySelector('#fs-dob')?.addEventListener('change', (e) => {
+            const val = e.target.value;
+            if (!val) return;
+            const dob = new Date(val + 'T00:00:00');
+            if (Number.isNaN(dob.getTime())) return;
+            const today = new Date();
+            let age = today.getFullYear() - dob.getFullYear();
+            const m = today.getMonth() - dob.getMonth();
+            if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+            if (age >= 0 && age <= 120) {
+                const ageInput = document.querySelector('#fs-age');
+                if (ageInput) ageInput.value = String(Math.max(1, age));
+                const seniorCb = document.querySelector('#fs-is-senior');
+                if (seniorCb) seniorCb.checked = age >= 60;
+            }
+        });
+
+        // Capture Optional GPS Coordinates
+        document.querySelector('#fs-capture-gps-btn')?.addEventListener('click', () => {
+            const disp = document.querySelector('#fs-gps-display');
+            const latEl = document.querySelector('#fs-latitude');
+            const lonEl = document.querySelector('#fs-longitude');
+            const clearBtn = document.querySelector('#fs-clear-gps-btn');
+            if (!navigator.geolocation) {
+                showToast('GPS geolocation is not supported on this browser');
+                return;
+            }
+            if (disp) disp.textContent = 'Acquiring GPS signal...';
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude.toFixed(6);
+                    const lon = pos.coords.longitude.toFixed(6);
+                    if (latEl) latEl.value = lat;
+                    if (lonEl) lonEl.value = lon;
+                    if (disp) disp.innerHTML = `${lat}, ${lon} (<a href="https://www.google.com/maps?q=${lat},${lon}" target="_blank" rel="noopener" style="color:#1D4ED8;">View Map</a>)`;
+                    if (clearBtn) clearBtn.hidden = false;
+                    showToast('GPS location tagged');
+                },
+                () => {
+                    if (disp) disp.textContent = 'Could not acquire GPS (check location permission)';
+                    showToast('Location permission denied or unavailable');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        });
+        document.querySelector('#fs-clear-gps-btn')?.addEventListener('click', () => {
+            const disp = document.querySelector('#fs-gps-display');
+            const latEl = document.querySelector('#fs-latitude');
+            const lonEl = document.querySelector('#fs-longitude');
+            const clearBtn = document.querySelector('#fs-clear-gps-btn');
+            if (latEl) latEl.value = '';
+            if (lonEl) lonEl.value = '';
+            if (disp) disp.textContent = 'No GPS tag captured yet';
+            if (clearBtn) clearBtn.hidden = true;
+        });
+
+        // Reset Survey Form
+        const resetFieldSurveyForm = () => {
+            document.querySelector('#fs-survey-form')?.reset();
+            const dupBox = document.querySelector('#fs-dup-warning');
+            if (dupBox) dupBox.hidden = true;
+            document.querySelector('#fs-clear-gps-btn')?.click();
+        };
+        document.querySelector('#fs-reset-form-btn')?.addEventListener('click', resetFieldSurveyForm);
+
+        // Submit House-to-House Field Survey
+        document.querySelector('#fs-survey-form')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const consentEl = document.querySelector('#fs-consent-checkbox');
+            if (!consentEl?.checked) {
+                showToast('Informed consent (RA 10173) is required before submitting.');
+                consentEl?.focus();
+                return;
+            }
+            const fd = new FormData(form);
+            const payload = {
+                consent_given: true,
+                campaign_id: fd.get('campaign_id') || null,
+                full_name: String(fd.get('full_name') || '').trim(),
+                household_role: String(fd.get('household_role') || 'Head'),
+                is_head: String(fd.get('household_role') || '') === 'Head',
+                household: String(fd.get('household') || '').trim(),
+                family_no: String(fd.get('family_no') || '').trim(),
+                purok: String(fd.get('purok') || '').trim(),
+                address: String(fd.get('address') || '').trim(),
+                date_of_birth: String(fd.get('date_of_birth') || '').trim() || null,
+                age: fd.get('age') ? Number(fd.get('age')) : null,
+                gender: String(fd.get('gender') || '').trim(),
+                marital_status: String(fd.get('marital_status') || '').trim(),
+                phone: String(fd.get('phone') || '').trim(),
+                email: String(fd.get('email') || '').trim(),
+                residence_type: String(fd.get('residence_type') || '').trim(),
+                educational_attainment: String(fd.get('educational_attainment') || '').trim(),
+                is_voter: Boolean(form.querySelector('input[name="is_voter"]')?.checked),
+                is_pwd: Boolean(form.querySelector('input[name="is_pwd"]')?.checked),
+                is_senior: Boolean(form.querySelector('input[name="is_senior"]')?.checked),
+                is_solo_parent: Boolean(form.querySelector('input[name="is_solo_parent"]')?.checked),
+                is_4ps: Boolean(form.querySelector('input[name="is_4ps"]')?.checked),
+                is_pregnant: Boolean(form.querySelector('input[name="is_pregnant"]')?.checked),
+                is_young_parent: Boolean(form.querySelector('input[name="is_young_parent"]')?.checked),
+                is_lgbt: Boolean(form.querySelector('input[name="is_lgbt"]')?.checked),
+                latitude: fd.get('latitude') ? Number(fd.get('latitude')) : null,
+                longitude: fd.get('longitude') ? Number(fd.get('longitude')) : null,
+                notes: String(fd.get('notes') || '').trim(),
+                allow_duplicate: Boolean(document.querySelector('#fs-allow-dup-checkbox')?.checked)
+            };
+
+            const submitBtn = document.querySelector('#fs-submit-survey-btn');
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                const resp = await fetch('/api/surveys/responses', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await resp.json();
+                if (resp.status === 409 && result.duplicate) {
+                    const dupBox = document.querySelector('#fs-dup-warning');
+                    const dupTxt = document.querySelector('#fs-dup-warning-text');
+                    if (dupTxt) dupTxt.textContent = result.error || 'Duplicate resident detected.';
+                    if (dupBox) dupBox.hidden = false;
+                    showToast('Duplicate resident warning — please verify before submitting');
+                    return;
+                }
+                if (!resp.ok) {
+                    showToast(result.error || 'Could not submit field survey');
+                    return;
+                }
+                showToast('Field survey saved & synced to central Resident Database!');
+                const keepCampaign = document.querySelector('#fs-campaign-select')?.value || '';
+                resetFieldSurveyForm();
+                if (keepCampaign && document.querySelector('#fs-campaign-select')) {
+                    document.querySelector('#fs-campaign-select').value = keepCampaign;
+                }
+                await loadFieldSurveys();
+                loadDashboard();
+            } catch {
+                showToast('Network error while submitting field survey');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+
+        // Campaign Card Actions (Conduct Survey / Update Status)
+        document.querySelector('#fs-campaigns-list')?.addEventListener('click', async (event) => {
+            const startBtn = event.target.closest('.fs-start-survey-btn');
+            if (startBtn) {
+                const cid = startBtn.dataset.id;
+                const purok = startBtn.dataset.purok;
+                const sel = document.querySelector('#fs-campaign-select');
+                if (sel) sel.value = cid;
+                const purokSel = document.querySelector('#fs-purok');
+                if (purokSel && purok && [...purokSel.options].some((o) => o.value === purok)) {
+                    purokSel.value = purok;
+                }
+                switchFieldSurveyTab('conduct');
+                document.querySelector('#fs-full-name')?.focus();
+                return;
+            }
+            const statusBtn = event.target.closest('.fs-camp-status-btn');
+            if (statusBtn) {
+                const cid = statusBtn.dataset.id;
+                const nextStatus = statusBtn.dataset.status;
+                try {
+                    const resp = await fetch(`/api/surveys/campaigns/${encodeURIComponent(cid)}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: nextStatus })
+                    });
+                    const result = await resp.json();
+                    showToast(resp.ok ? `Campaign marked as ${nextStatus}` : (result.error || 'Could not update campaign'));
+                    if (resp.ok) await loadFieldSurveys();
+                } catch {
+                    showToast('Could not reach server');
+                }
+            }
+        });
+
+        // Create Survey Campaign Modal
+        const fsCampaignModal = document.querySelector('#fs-campaign-modal');
+        document.querySelector('#fs-open-campaign-modal-btn')?.addEventListener('click', () => {
+            if (fsCampaignModal) fsCampaignModal.hidden = false;
+            if (window.lucide) lucide.createIcons();
+        });
+        const closeFsCampaignModal = () => { if (fsCampaignModal) fsCampaignModal.hidden = true; };
+        document.querySelector('#fs-close-campaign-modal')?.addEventListener('click', closeFsCampaignModal);
+        document.querySelector('#fs-cancel-campaign-modal')?.addEventListener('click', closeFsCampaignModal);
+        fsCampaignModal?.addEventListener('click', (e) => { if (e.target === fsCampaignModal) closeFsCampaignModal(); });
+
+        document.querySelector('#fs-campaign-form')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const fd = new FormData(form);
+            const colSel = document.querySelector('#fsc-collector');
+            const selectedOpt = colSel?.options[colSel.selectedIndex];
+            const payload = {
+                title: String(fd.get('title') || '').trim(),
+                target_purok: String(fd.get('target_purok') || 'All Puroks'),
+                target_households: Number(fd.get('target_households') || 50),
+                deadline: String(fd.get('deadline') || '').trim() || null,
+                description: String(fd.get('description') || '').trim() || null,
+                assigned_collector_email: colSel?.value || null,
+                assigned_collector_id: selectedOpt?.dataset?.id || null,
+                assigned_collector_name: selectedOpt?.dataset?.name || null
+            };
+            try {
+                const resp = await fetch('/api/surveys/campaigns', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await resp.json();
+                showToast(resp.ok ? 'Survey campaign created & assigned!' : (result.error || 'Could not create campaign'));
+                if (resp.ok) {
+                    form.reset();
+                    closeFsCampaignModal();
+                    switchFieldSurveyTab('campaigns');
+                    await loadFieldSurveys();
+                }
+            } catch {
+                showToast('Could not reach server');
+            }
+        });
+
         // Automatically refresh active view after background/reconnection sync finishes
         window.addEventListener('smartbarangay:synced', () => {
             Object.keys(pageData).forEach((k) => delete pageData[k]);
@@ -8391,6 +9797,7 @@
             loadNotifications();
             const activeSection = document.querySelector('.nav-item.active[data-section]')?.dataset?.section || 'Dashboard';
             if (activeSection === 'Residents') loadResidents();
+            else if (activeSection === 'Field Surveys') loadFieldSurveys();
             else if (activeSection === 'Manage Officials') loadOfficials();
             else if (activeSection === 'Weather & Alerts') refreshWeather();
             else if (activeSection !== 'Dashboard' && activeSection !== 'Profile' && activeSection !== 'Settings') {

@@ -3144,15 +3144,17 @@ button {
 
 .chart-wrap {
     position: relative;
-    height: 234px;
-    margin: 16px 4px 0 40px;
+    height: 268px;
+    margin: 16px 8px 0 42px;
+    padding-bottom: 34px;
+    box-sizing: border-box;
 }
 
 .y-axis {
     position: absolute;
-    left: -35px;
-    top: -2px;
-    bottom: 4px;
+    left: -38px;
+    top: 4px;
+    bottom: 30px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -3163,8 +3165,9 @@ button {
 }
 
 .line-chart {
+    display: block;
     width: 100%;
-    height: 190px;
+    height: 100%;
     overflow: visible;
 }
 
@@ -3270,7 +3273,7 @@ button {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 1px;
+    bottom: 4px;
     display: flex;
     justify-content: space-between;
     color: #64748B;

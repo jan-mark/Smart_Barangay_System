@@ -6,6 +6,7 @@
     "modules": [
       "Dashboard",
       "Residents",
+      "Field Surveys",
       "Manage Officials",
       "Documents",
       "Concerns",
@@ -22,6 +23,7 @@
     "modules": [
       "Dashboard",
       "Residents",
+      "Field Surveys",
       "Documents",
       "Reports",
       "Settings"
@@ -41,10 +43,10 @@
   {
     "id": "role-1795589469121",
     "name": "Population Collector",
-    "description": "Collects and Register Residents",
+    "description": "Conducts house-to-house field surveys and resident profiling",
     "modules": [
       "Dashboard",
-      "Residents"
+      "Field Surveys"
     ]
   }
 ]

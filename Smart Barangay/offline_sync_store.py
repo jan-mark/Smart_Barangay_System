@@ -26,6 +26,9 @@ class OfflineSyncStore:
         "announcements",
         "weather_alerts",
         "officials",
+        "survey_campaigns",
+        "survey_responses",
+        "audit_logs",
     )
 
     def __init__(self, db_path: str | None = None) -> None:

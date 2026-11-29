@@ -34,6 +34,7 @@ from supabase_repository import (
     supabase_repository,
 )
 
+from offline_sync_store import OfflineSyncStore
 from time_utils import manila_now, manila_today
 
 
@@ -59,6 +60,7 @@ def add_no_cache_headers(response):
 ALL_RBAC_MODULES = [
     "Dashboard",
     "Residents",
+    "Field Surveys",
     "Manage Officials",
     "Documents",
     "Concerns",
@@ -81,7 +83,7 @@ DEFAULT_RBAC_ROLES = [
         "id": "admin",
         "name": "Barangay Secretary",
         "description": "Manage residents, documents, concerns & reports",
-        "modules": ["Dashboard", "Residents", "Documents", "Reports", "Settings"],
+        "modules": ["Dashboard", "Residents", "Field Surveys", "Documents", "Reports", "Settings"],
     },
     {
         "id": "barangay-official",
@@ -93,7 +95,7 @@ DEFAULT_RBAC_ROLES = [
 
 ROLE_ACCESS = {
     "super_admin": set(ALL_RBAC_MODULES),
-    "admin": {"Dashboard", "Residents", "Documents", "Reports", "Settings"},
+    "admin": {"Dashboard", "Residents", "Field Surveys", "Documents", "Reports", "Settings"},
     "barangay_official": {"Dashboard", "Residents", "Documents", "Concerns"},
     "official": {"Dashboard", "Residents", "Documents", "Concerns"},
 }
@@ -316,6 +318,188 @@ def sync_run():
     return jsonify({"data": result})
 
 
+# ============================================================================
+# Real Audit Trail, Login Attempt Lockout & Suspicious Activity Alerts (#7 & #10)
+# ============================================================================
+import threading
+
+MAX_LOGIN_ATTEMPTS = 5
+LOCKOUT_MINUTES = 15
+_LOGIN_ATTEMPTS_LOCK = threading.RLock()
+_LOGIN_META_KEY = "security_login_attempts_v1"
+
+
+def _get_client_ip() -> str:
+    try:
+        fwd = str(request.headers.get("X-Forwarded-For") or "").strip()
+        if fwd:
+            return fwd.split(",")[0].strip()[:64]
+        return str(request.remote_addr or "unknown")[:64]
+    except Exception:
+        return "unknown"
+
+
+def _get_user_agent() -> str:
+    try:
+        return str(request.headers.get("User-Agent") or "")[:240]
+    except Exception:
+        return ""
+
+
+def _load_login_attempts() -> dict:
+    try:
+        raw = supabase_repository.offline_store.get_meta(_LOGIN_META_KEY)
+        if raw:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+    except Exception:
+        pass
+    return {}
+
+
+def _save_login_attempts(store: dict) -> None:
+    try:
+        supabase_repository.offline_store.set_meta(_LOGIN_META_KEY, json.dumps(store))
+    except Exception:
+        pass
+
+
+def _check_login_lockout(email: str) -> tuple[bool, int]:
+    key = str(email or "").strip().lower()
+    if not key:
+        return False, 0
+    now_dt = manila_now()
+    with _LOGIN_ATTEMPTS_LOCK:
+        store = _load_login_attempts()
+        rec = store.get(key)
+        if not isinstance(rec, dict):
+            return False, 0
+        locked_until_raw = rec.get("locked_until")
+        if not locked_until_raw:
+            return False, 0
+        try:
+            locked_dt = datetime.fromisoformat(str(locked_until_raw))
+            if locked_dt.tzinfo is None:
+                locked_dt = locked_dt.replace(tzinfo=now_dt.tzinfo)
+            if locked_dt > now_dt:
+                rem_sec = max(1, int((locked_dt - now_dt).total_seconds()))
+                rem_min = max(1, (rem_sec + 59) // 60)
+                return True, rem_min
+            # Lockout expired -> reset
+            store.pop(key, None)
+            _save_login_attempts(store)
+        except Exception:
+            pass
+    return False, 0
+
+
+def _clear_login_attempts(email: str) -> None:
+    key = str(email or "").strip().lower()
+    if not key:
+        return
+    with _LOGIN_ATTEMPTS_LOCK:
+        store = _load_login_attempts()
+        if key in store:
+            store.pop(key, None)
+            _save_login_attempts(store)
+
+
+def _record_failed_login(email: str, ip_addr: str) -> tuple[int, bool]:
+    key = str(email or "").strip().lower()
+    if not key:
+        return 0, False
+    now_dt = manila_now()
+    with _LOGIN_ATTEMPTS_LOCK:
+        store = _load_login_attempts()
+        rec = store.get(key) if isinstance(store.get(key), dict) else {}
+        count = int(rec.get("count") or 0) + 1
+        locked = count >= MAX_LOGIN_ATTEMPTS
+        locked_until = (now_dt + timedelta(minutes=LOCKOUT_MINUTES)).isoformat() if locked else None
+        store[key] = {
+            "count": count,
+            "locked_until": locked_until,
+            "last_ip": ip_addr,
+            "last_attempt": now_dt.isoformat(),
+        }
+        _save_login_attempts(store)
+        return count, locked
+
+
+def _list_active_lockouts() -> list[dict]:
+    now_dt = manila_now()
+    active: list[dict] = []
+    with _LOGIN_ATTEMPTS_LOCK:
+        store = _load_login_attempts()
+        changed = False
+        for email_key, rec in list(store.items()):
+            if not isinstance(rec, dict) or not rec.get("locked_until"):
+                continue
+            try:
+                locked_dt = datetime.fromisoformat(str(rec["locked_until"]))
+                if locked_dt.tzinfo is None:
+                    locked_dt = locked_dt.replace(tzinfo=now_dt.tzinfo)
+                if locked_dt > now_dt:
+                    rem_min = max(1, (int((locked_dt - now_dt).total_seconds()) + 59) // 60)
+                    active.append({
+                        "email": email_key,
+                        "attempts": int(rec.get("count") or MAX_LOGIN_ATTEMPTS),
+                        "last_ip": rec.get("last_ip") or "unknown",
+                        "locked_until": rec["locked_until"],
+                        "remaining_minutes": rem_min,
+                    })
+                else:
+                    store.pop(email_key, None)
+                    changed = True
+            except Exception:
+                continue
+        if changed:
+            _save_login_attempts(store)
+    return active
+
+
+def record_audit_log(
+    action: str,
+    module: str,
+    details: str,
+    severity: str = "info",
+    actor: dict | None = None,
+) -> dict | None:
+    try:
+        u = actor if actor is not None else (current_user() or {})
+        sev = severity if severity in ("info", "warning", "critical") else "info"
+        entry = {
+            "actor_id": str(u.get("id") or "") or None,
+            "actor_email": str(u.get("email") or "").strip().lower() or None,
+            "actor_name": str(u.get("full_name") or u.get("email") or "System").strip(),
+            "actor_role": str(u.get("role") or "system").strip(),
+            "action": str(action).strip()[:80],
+            "module": str(module).strip()[:60],
+            "severity": sev,
+            "details": str(details).strip()[:600],
+            "ip_address": _get_client_ip(),
+            "user_agent": _get_user_agent(),
+            "created_at": manila_now().isoformat(),
+        }
+        return supabase_repository.insert_row("audit_logs", entry)
+    except Exception:
+        return None
+
+
+def _send_security_alert_email_async(subject: str, body: str) -> None:
+    admin_email = (os.getenv("SECURITY_ALERT_EMAIL") or os.getenv("SMTP_EMAIL") or "").strip()
+    if not admin_email:
+        return
+
+    def _worker():
+        try:
+            _send_gmail_notification(admin_email, subject, body, resident_name="Barangay Administrator")
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 @app.get("/login")
 def login():
     if current_user():
@@ -330,18 +514,57 @@ def login_api():
     password = str(payload.get("password", ""))
     if not email or not password:
         return jsonify({"error": "Email and password are required"}), 400
+
+    ip_addr = _get_client_ip()
+    is_locked, rem_min = _check_login_lockout(email)
+    if is_locked:
+        record_audit_log(
+            "LOGIN_BLOCKED_LOCKOUT",
+            "Security",
+            f"Blocked login attempt for locked account {email} from IP {ip_addr} ({rem_min} min remaining).",
+            severity="warning",
+            actor={"email": email, "full_name": email, "role": "guest"},
+        )
+        return jsonify({
+            "error": f"Account temporarily locked due to too many failed login attempts. Please try again in {rem_min} minute(s) or contact the Barangay Captain.",
+            "locked": True,
+            "remaining_minutes": rem_min,
+        }), 429
+
     try:
         user = supabase_repository.sign_in(email, password)
         if user.get("role") not in {"super_admin", "admin", "barangay_official"}:
+            record_audit_log(
+                "LOGIN_DENIED_ROLE",
+                "Auth",
+                f"Resident/unauthorized role login blocked on web portal for {email} from IP {ip_addr}.",
+                severity="warning",
+                actor=user,
+            )
             return jsonify({
                 "error": "This web portal is for authorized Barangay Officials only. Residents should use the SmartBarangay Mobile App."
             }), 403
         if user.get("role") != "super_admin" and supabase_repository.is_official_archived(user.get("id"), user.get("email")):
+            record_audit_log(
+                "LOGIN_DENIED_ARCHIVED",
+                "Security",
+                f"Deactivated official account {email} attempted to sign in from IP {ip_addr}.",
+                severity="warning",
+                actor=user,
+            )
             return jsonify({
                 "error": "This official account has been deactivated because you are no longer serving as a barangay official. Please contact the Barangay Captain for assistance."
             }), 403
+        _clear_login_attempts(email)
         session["user"] = user
         session.permanent = True
+        record_audit_log(
+            "LOGIN_SUCCESS",
+            "Auth",
+            f"Successful sign-in by {user.get('full_name') or email} ({user.get('position') or user.get('role')}) from IP {ip_addr}.",
+            severity="info",
+            actor=user,
+        )
         return jsonify({"data": user})
     except RepositoryConfigurationError as error:
         return jsonify({"error": str(error), "configured": False}), 503
@@ -349,16 +572,178 @@ def login_api():
         msg = str(error)
         if "offline" in msg.lower():
             return jsonify({"error": msg}), 503
-        return jsonify({"error": "Invalid email or password"}), 401
+        attempts, just_locked = _record_failed_login(email, ip_addr)
+        if just_locked:
+            record_audit_log(
+                "ACCOUNT_LOCKED",
+                "Security",
+                f"Suspicious activity: {email} locked for {LOCKOUT_MINUTES} minutes after {attempts} consecutive failed login attempts from IP {ip_addr}.",
+                severity="critical",
+                actor={"email": email, "full_name": email, "role": "guest"},
+            )
+            _send_security_alert_email_async(
+                f"[SmartBarangay Security Alert] Account Locked: {email}",
+                (
+                    f"SECURITY ALERT — SUSPICIOUS LOGIN ACTIVITY DETECTED\n\n"
+                    f"• Target Account: {email}\n"
+                    f"• Failed Attempts: {attempts} consecutive failures\n"
+                    f"• Source IP Address: {ip_addr}\n"
+                    f"• Action Taken: Account temporarily locked for {LOCKOUT_MINUTES} minutes\n"
+                    f"• Time: {manila_now().strftime('%B %d, %Y %I:%M %p PHT')}\n\n"
+                    f"Review Settings -> Security & Access -> Audit Logs to investigate or manually unlock the account."
+                ),
+            )
+            return jsonify({
+                "error": f"Account temporarily locked for {LOCKOUT_MINUTES} minutes after {MAX_LOGIN_ATTEMPTS} failed login attempts. Administrators have been alerted.",
+                "locked": True,
+                "remaining_minutes": LOCKOUT_MINUTES,
+            }), 429
+        remaining = max(0, MAX_LOGIN_ATTEMPTS - attempts)
+        record_audit_log(
+            "LOGIN_FAILED",
+            "Security",
+            f"Failed login attempt #{attempts} for {email} from IP {ip_addr} ({remaining} attempt(s) remaining).",
+            severity="warning",
+            actor={"email": email, "full_name": email, "role": "guest"},
+        )
+        return jsonify({"error": f"Invalid email or password ({remaining} attempt(s) remaining before lockout)"}), 401
     except Exception:
         app.logger.exception("Login failed")
+        attempts, just_locked = _record_failed_login(email, ip_addr)
+        if just_locked:
+            record_audit_log(
+                "ACCOUNT_LOCKED",
+                "Security",
+                f"Suspicious activity: {email} locked for {LOCKOUT_MINUTES} minutes after {attempts} failed login attempts from IP {ip_addr}.",
+                severity="critical",
+                actor={"email": email, "full_name": email, "role": "guest"},
+            )
+            _send_security_alert_email_async(
+                f"[SmartBarangay Security Alert] Account Locked: {email}",
+                f"Account {email} was locked for {LOCKOUT_MINUTES} minutes after {attempts} failed login attempts from IP {ip_addr}.",
+            )
+            return jsonify({
+                "error": f"Account temporarily locked for {LOCKOUT_MINUTES} minutes after {MAX_LOGIN_ATTEMPTS} failed login attempts.",
+                "locked": True,
+                "remaining_minutes": LOCKOUT_MINUTES,
+            }), 429
+        record_audit_log(
+            "LOGIN_FAILED",
+            "Security",
+            f"Failed login attempt #{attempts} for {email} from IP {ip_addr}.",
+            severity="warning",
+            actor={"email": email, "full_name": email, "role": "guest"},
+        )
         return jsonify({"error": "Invalid email or password"}), 401
 
 
 @app.post("/api/logout")
 def logout_api():
+    u = current_user()
+    if u:
+        record_audit_log("LOGOUT", "Auth", f"Signed out: {u.get('full_name') or u.get('email')}", severity="info", actor=u)
     session.clear()
     return jsonify({"ok": True})
+
+
+@app.get("/api/security/audit-logs")
+@module_required("Settings")
+def get_security_audit_logs():
+    severity_filter = str(request.args.get("severity") or "all").strip().lower()
+    module_filter = str(request.args.get("module") or "all").strip().lower()
+    try:
+        logs = supabase_repository.list_table("audit_logs", "created_at") or []
+    except Exception:
+        logs = []
+
+    now_dt = manila_now()
+    cutoff_24h = now_dt - timedelta(hours=24)
+    failed_24h = 0
+    critical_cnt = 0
+    for item in logs:
+        sev = str(item.get("severity") or "info").lower()
+        act = str(item.get("action") or "").upper()
+        if sev == "critical":
+            critical_cnt += 1
+        if act in ("LOGIN_FAILED", "ACCOUNT_LOCKED", "LOGIN_BLOCKED_LOCKOUT"):
+            raw_ts = str(item.get("created_at") or "")
+            try:
+                dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=now_dt.tzinfo)
+                if dt >= cutoff_24h:
+                    failed_24h += 1
+            except Exception:
+                failed_24h += 1
+
+    filtered = []
+    for item in logs:
+        if severity_filter != "all" and str(item.get("severity") or "info").lower() != severity_filter:
+            continue
+        if module_filter != "all" and str(item.get("module") or "").lower() != module_filter:
+            continue
+        filtered.append(item)
+
+    lockouts = _list_active_lockouts()
+    return jsonify({
+        "data": {
+            "logs": filtered[:150],
+            "lockouts": lockouts,
+            "summary": {
+                "total_events": len(logs),
+                "failed_logins_24h": failed_24h,
+                "active_lockouts": len(lockouts),
+                "critical_alerts": critical_cnt,
+            },
+        }
+    })
+
+
+@app.post("/api/security/unlock")
+@module_required("Settings")
+def unlock_locked_account():
+    user = current_user() or {}
+    if str(user.get("role") or "").lower() not in ("super_admin", "admin"):
+        return jsonify({"error": "Only the Barangay Captain or Barangay Secretary can unlock accounts."}), 403
+    payload = request.get_json(silent=True) or {}
+    target_email = str(payload.get("email") or "").strip().lower()
+    if not target_email:
+        return jsonify({"error": "Email address is required."}), 400
+    _clear_login_attempts(target_email)
+    record_audit_log(
+        "ACCOUNT_UNLOCKED",
+        "Security",
+        f"Manually unlocked account {target_email} by {user.get('full_name') or user.get('email')}.",
+        severity="info",
+        actor=user,
+    )
+    return jsonify({"unlocked": True, "email": target_email})
+
+
+@app.get("/api/security/alerts")
+@login_required
+def get_security_alerts():
+    user = current_user() or {}
+    if str(user.get("role") or "").lower() not in ("super_admin", "admin"):
+        return jsonify({"data": []})
+    try:
+        logs = supabase_repository.list_table("audit_logs", "created_at") or []
+    except Exception:
+        logs = []
+    alerts = [
+        item for item in logs
+        if str(item.get("severity") or "").lower() in ("warning", "critical")
+    ][:25]
+    return jsonify({"data": alerts})
+
+
+@app.post("/api/security/log-backup")
+@module_required("Settings")
+def log_system_backup():
+    payload = request.get_json(silent=True) or {}
+    detail = str(payload.get("details") or "Full JSON system backup downloaded.").strip()
+    record_audit_log("SYSTEM_BACKUP", "Settings", detail, severity="info")
+    return jsonify({"logged": True})
 
 
 @app.get("/api/me")
@@ -393,6 +778,7 @@ def update_rbac_roles():
     if not isinstance(roles, list) or not roles:
         return jsonify({"error": "A non-empty roles list is required"}), 400
     saved = save_rbac_roles(roles)
+    record_audit_log("UPDATE_RBAC_ROLES", "Security", f"Updated RBAC role permissions ({len(saved)} roles configured).", severity="warning")
     return jsonify({"data": saved, "persisted": True})
 
 
@@ -432,6 +818,7 @@ def update_password():
         return jsonify({"error": "Passwords do not match"}), 400
     try:
         supabase_repository.update_password(current_user()["id"], password)
+        record_audit_log("PASSWORD_CHANGED", "Security", "User updated account password.", severity="info")
         return jsonify({"ok": True})
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
@@ -821,6 +1208,11 @@ def _build_report_pdf(
     margin = 0.55 * inch
     usable_w = page_size[0] - (margin * 2)
 
+    brgy_cfg = get_barangay_settings()
+    brgy_name_val = str(brgy_cfg.get("barangay_name") or "Barangay Don Felipe Larrazabal")
+    brgy_muni_val = str(brgy_cfg.get("municipality") or "Ormoc City")
+    brgy_captain_val = str(brgy_cfg.get("punong_barangay") or "Hon. Nenito S. Anonat").upper()
+
     buf = io.BytesIO()
     pdf = SimpleDocTemplate(
         buf,
@@ -830,7 +1222,7 @@ def _build_report_pdf(
         topMargin=0.55 * inch,
         bottomMargin=0.55 * inch,
         title=title,
-        author="Barangay Don Felipe Larrazabal, Ormoc City",
+        author=f"{brgy_name_val}, {brgy_muni_val}",
     )
 
     h_gov = ParagraphStyle("RptGov", parent=styles["Normal"], fontName="Helvetica", fontSize=9, leading=12, alignment=TA_CENTER, textColor=colors.HexColor("#475569"))
@@ -844,7 +1236,7 @@ def _build_report_pdf(
 
     now_label = manila_now().strftime("%B %d, %Y · %I:%M %p")
     story: list[object] = [
-        Paragraph("Republic of the Philippines · City of Ormoc · Barangay Don Felipe Larrazabal", h_gov),
+        Paragraph(f"Republic of the Philippines · {xml_escape(brgy_muni_val)} · {xml_escape(brgy_name_val)}", h_gov),
         Spacer(1, 3),
         Paragraph(xml_escape(title), h_title),
         Paragraph(f"{xml_escape(subtitle)} &nbsp;|&nbsp; Generated: {xml_escape(now_label)}", h_sub),
@@ -899,7 +1291,7 @@ def _build_report_pdf(
         Table(
             [[
                 Paragraph(f"Prepared by:<br/><br/><b>{xml_escape(prepared_by)}</b><br/>Barangay Official", sig_style),
-                Paragraph("Noted by:<br/><br/><b>HON. NENITO S. ANONAT</b><br/>Punong Barangay", ParagraphStyle("RptSigR", parent=sig_style, alignment=TA_RIGHT)),
+                Paragraph(f"Noted by:<br/><br/><b>{xml_escape(brgy_captain_val)}</b><br/>Punong Barangay", ParagraphStyle("RptSigR", parent=sig_style, alignment=TA_RIGHT)),
             ]],
             colWidths=[usable_w * 0.5, usable_w * 0.5],
         ),
@@ -1142,6 +1534,140 @@ def download_report(report_name: str):
             title, subtitle, filters_summary = "Governance Audit Summary", "Key operational metrics", "Current snapshot"
             columns = [("metric", "Metric"), ("value", "Value")]
             summary_cards = []
+        elif report_name == "surveys":
+            campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
+            responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
+            resp_by_camp: dict[str, list[dict]] = {}
+            for r in responses:
+                cid = str(r.get("campaign_id") or "")
+                resp_by_camp.setdefault(cid, []).append(r)
+            rows = []
+            total_target = 0
+            total_done_hh = 0
+            for c in campaigns:
+                cid = str(c.get("id") or "")
+                c_resps = resp_by_camp.get(cid, [])
+                hh_set = {str(r.get("household") or "").strip().upper() for r in c_resps if str(r.get("household") or "").strip()}
+                target_hh = max(1, int(c.get("target_households") or 1))
+                done_hh = len(hh_set)
+                pct = min(100, round((done_hh / target_hh) * 100))
+                total_target += target_hh
+                total_done_hh += done_hh
+                rows.append({
+                    "campaign_code": c.get("campaign_code") or f"SRV-{cid}",
+                    "title": c.get("title") or "Untitled Campaign",
+                    "target_purok": c.get("target_purok") or "All Puroks",
+                    "assigned_collector_name": c.get("assigned_collector_name") or "Unassigned",
+                    "progress": f"{done_hh} / {target_hh} HH ({pct}%)",
+                    "residents_count": len(c_resps),
+                    "deadline": c.get("deadline") or "—",
+                    "status": c.get("status") or "Active",
+                })
+            title = "Field Survey Completion Report"
+            subtitle = "House-to-house survey campaigns, collector progress, and completion rates"
+            filters_summary = f"Total Campaigns: {len(campaigns)} · Total Responses: {len(responses)}"
+            columns = [
+                ("campaign_code", "Code"),
+                ("title", "Campaign Title"),
+                ("target_purok", "Target Purok"),
+                ("assigned_collector_name", "Assigned Collector"),
+                ("progress", "Household Progress"),
+                ("residents_count", "Residents Profiled"),
+                ("deadline", "Deadline"),
+                ("status", "Status"),
+            ]
+            overall_pct = min(100, round((total_done_hh / total_target) * 100)) if total_target else 0
+            summary_cards = [
+                {"label": "Campaigns", "value": len(campaigns)},
+                {"label": "Total Responses", "value": len(responses)},
+                {"label": "Completion Rate", "value": f"{overall_pct}%"},
+            ]
+        elif report_name == "households":
+            all_res = [
+                r for r in supabase_repository.list_residents()
+                if str(r.get("status") or "").strip().lower() != "inactive"
+            ]
+            hh_map: dict[str, dict] = {}
+            for r in all_res:
+                hh_key = str(r.get("household") or "UNASSIGNED").strip() or "UNASSIGNED"
+                entry = hh_map.setdefault(hh_key, {
+                    "household": hh_key,
+                    "head_name": "—",
+                    "address": str(r.get("address") or "—").strip(),
+                    "members_count": 0,
+                    "seniors": 0,
+                    "pwds": 0,
+                    "voters": 0,
+                })
+                entry["members_count"] += 1
+                is_head = bool(r.get("is_head")) or str(r.get("household_role") or "").strip().lower() == "head"
+                if is_head or entry["head_name"] == "—":
+                    entry["head_name"] = str(r.get("full_name") or "—").strip()
+                try:
+                    age_n = int(r.get("age") or 0)
+                except (ValueError, TypeError):
+                    age_n = 0
+                sec_l = str(r.get("sector") or "").lower()
+                if age_n >= 60 or bool(r.get("is_senior")) or "senior" in sec_l:
+                    entry["seniors"] += 1
+                if bool(r.get("is_pwd")) or "pwd" in sec_l:
+                    entry["pwds"] += 1
+                if bool(r.get("is_voter")) or "voter" in sec_l:
+                    entry["voters"] += 1
+            rows = sorted(hh_map.values(), key=lambda x: x["household"])
+            title = "Household Profiling Report"
+            subtitle = "Aggregated household heads, member counts, and sector breakdown"
+            filters_summary = f"Total Households: {len(rows)} · Total Active Residents: {len(all_res)}"
+            columns = [
+                ("household", "Household No."),
+                ("head_name", "Household Head"),
+                ("address", "Address / Purok"),
+                ("members_count", "Members"),
+                ("seniors", "Seniors"),
+                ("pwds", "PWD"),
+                ("voters", "Voters"),
+            ]
+            summary_cards = [
+                {"label": "Total Households", "value": len(rows)},
+                {"label": "Total Residents", "value": len(all_res)},
+                {"label": "Avg Size", "value": f"{(len(all_res) / len(rows)):.1f}" if rows else "0"},
+            ]
+        elif report_name == "performance":
+            period = str(request.args.get("period", "all")).strip()
+            summary = supabase_repository.dashboard_summary(categories)
+            docs = supabase_repository.list_table("documents", "date_requested") or []
+            cons = supabase_repository.list_table("concerns", "submitted_at", categories=categories) or []
+            docs_f = [d for d in docs if _matches_report_period(d.get("date_requested") or d.get("created_at"), period)]
+            cons_f = [c for c in cons if _matches_report_period(c.get("submitted_at") or c.get("created_at"), period)]
+            docs_approved = sum(1 for d in docs_f if str(d.get("status") or "") in ("Approved", "Resolved"))
+            total_fees = sum(float(d.get("amount_paid") or 0) for d in docs_f if str(d.get("status") or "") in ("Approved", "Resolved"))
+            cons_resolved = sum(1 for c in cons_f if str(c.get("status") or "") == "Resolved")
+            res_rate = round((cons_resolved / len(cons_f)) * 100, 1) if cons_f else 100.0
+            srv = summary.get("survey_stats") or {}
+            rows = [
+                {"category": "Population", "metric": "Total Active Residents", "value": summary["total_residents"], "notes": f"{summary['verified']} verified"},
+                {"category": "Population", "metric": "Total Households", "value": summary["households"], "notes": "Purok-scoped registry"},
+                {"category": "Documents", "metric": "Document Requests Processed", "value": len(docs_f), "notes": f"{docs_approved} approved/released"},
+                {"category": "Documents", "metric": "Total Fees Collected", "value": f"PHP {total_fees:,.2f}", "notes": "Verified receipts"},
+                {"category": "Concerns", "metric": "Community Concerns Logged", "value": len(cons_f), "notes": f"{cons_resolved} resolved ({res_rate}%)"},
+                {"category": "Field Surveys", "metric": "Survey Completion Rate", "value": f"{srv.get('completion_rate', 0)}%", "notes": f"{srv.get('surveyed_households', 0)} households surveyed"},
+                {"category": "Forecast", "metric": "3-Month Projected Population", "value": (summary.get("predictive_analytics") or {}).get("population", {}).get("projected_3_months", summary["total_residents"]), "notes": "Linear Regression Trend"},
+            ]
+            period_lbl = "All Time (Annual & Cumulative)" if period.lower() == "all" else f"Period: {period}"
+            title = "Barangay Performance Report"
+            subtitle = "Monthly & Annual Governance KPIs, Service Delivery, and Predictive Summary"
+            filters_summary = period_lbl
+            columns = [
+                ("category", "Area"),
+                ("metric", "Performance Metric"),
+                ("value", "Value"),
+                ("notes", "Details / Remarks"),
+            ]
+            summary_cards = [
+                {"label": "Residents", "value": summary["total_residents"]},
+                {"label": "Docs Approved", "value": docs_approved},
+                {"label": "Concern Resolution", "value": f"{res_rate}%"},
+            ]
         else:
             return jsonify({"error": "Unknown report"}), 404
     except RepositoryConfigurationError as error:
@@ -1178,12 +1704,23 @@ def download_report(report_name: str):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         return response
 
-    # Excel-ready UTF-8 BOM CSV (opens directly in Microsoft Excel with proper columns and characters)
+    brgy_cfg = get_barangay_settings()
+    brgy_banner = f"{brgy_cfg['barangay_name']}, {brgy_cfg['municipality']}, {brgy_cfg['province']}"
+
+    if out_format in ("xlsx", "excel"):
+        xlsx_bytes = _build_report_xlsx(title, f"{brgy_banner} | {filters_summary}", columns, rows)
+        response = make_response(xlsx_bytes)
+        response.headers["Content-Type"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        response.headers["Content-Disposition"] = f'attachment; filename="smartbarangay-{report_name}-report.xlsx"'
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+
+    # Excel-ready UTF-8 BOM CSV
     output = io.StringIO()
     output.write("\ufeff")
     writer = csv.writer(output)
     writer.writerow([title])
-    writer.writerow([f"Barangay Don Felipe Larrazabal, Ormoc City | {filters_summary}"])
+    writer.writerow([f"{brgy_banner} | {filters_summary}"])
     writer.writerow([])
     writer.writerow([lbl for _, lbl in columns])
     for r in rows:
@@ -1193,6 +1730,244 @@ def download_report(report_name: str):
     response.headers["Content-Disposition"] = f'attachment; filename="smartbarangay-{report_name}-report.csv"'
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return response
+
+
+def _build_report_xlsx(title: str, subtitle_line: str, columns: list[tuple[str, str]], rows: list[dict]) -> bytes:
+    """Zero-dependency native .xlsx (Office Open XML) generator using built-in zipfile."""
+    import zipfile
+
+    def _col_letter(idx: int) -> str:
+        res = ""
+        n = idx + 1
+        while n > 0:
+            n, rem = divmod(n - 1, 26)
+            res = chr(65 + rem) + res
+        return res
+
+    all_rows: list[list[str]] = [
+        [title],
+        [subtitle_line],
+        [],
+        [lbl for _, lbl in columns],
+    ]
+    for r in rows:
+        all_rows.append([str(r.get(key)) if r.get(key) not in (None, "") else "" for key, _ in columns])
+
+    sheet_rows_xml = []
+    for r_idx, r_vals in enumerate(all_rows, start=1):
+        cells = []
+        for c_idx, val in enumerate(r_vals):
+            ref = f"{_col_letter(c_idx)}{r_idx}"
+            safe = xml_escape(str(val))
+            cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{safe}</t></is></c>')
+        sheet_rows_xml.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData>{"".join(sheet_rows_xml)}</sheetData>'
+        '</worksheet>'
+    )
+    content_types_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '</Types>'
+    )
+    rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    workbook_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="Report" sheetId="1" r:id="rId1"/></sheets>'
+        '</workbook>'
+    )
+    wb_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '</Relationships>'
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types_xml)
+        zf.writestr("_rels/.rels", rels_xml)
+        zf.writestr("xl/workbook.xml", workbook_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return buf.getvalue()
+
+
+# ============================================================================
+# Generalized Barangay Settings (#15) & Real Safe Database Restore (#7)
+# ============================================================================
+DEFAULT_BARANGAY_SETTINGS = {
+    "barangay_name": "Barangay Don Felipe Larrazabal",
+    "municipality": "Ormoc City",
+    "province": "Leyte",
+    "punong_barangay": "Hon. Nenito S. Anonat",
+    "contact_number": "0917 123 4567",
+    "email_address": "brgy.donfelipe@ormoc.gov.ph",
+    "latitude": 11.0050,
+    "longitude": 124.6075,
+}
+_BRGY_SETTINGS_META_KEY = "barangay_settings_v1"
+
+
+def get_barangay_settings() -> dict:
+    cfg = dict(DEFAULT_BARANGAY_SETTINGS)
+    try:
+        rows = supabase_repository.list_table("barangay_settings", "updated_at") or []
+        if rows:
+            for k in DEFAULT_BARANGAY_SETTINGS:
+                if rows[0].get(k) not in (None, ""):
+                    cfg[k] = rows[0][k]
+            return cfg
+    except Exception:
+        pass
+    try:
+        raw = supabase_repository.offline_store.get_meta(_BRGY_SETTINGS_META_KEY)
+        if raw:
+            saved = json.loads(raw)
+            if isinstance(saved, dict):
+                for k in DEFAULT_BARANGAY_SETTINGS:
+                    if saved.get(k) not in (None, ""):
+                        cfg[k] = saved[k]
+    except Exception:
+        pass
+    return cfg
+
+
+@app.get("/api/settings/barangay")
+@login_required
+def api_get_barangay_settings():
+    return jsonify({"data": get_barangay_settings()})
+
+
+@app.put("/api/settings/barangay")
+@module_required("Settings")
+def api_update_barangay_settings():
+    user = current_user() or {}
+    if str(user.get("role") or "").lower() not in ("super_admin", "admin"):
+        return jsonify({"error": "Only the Barangay Captain or Barangay Secretary can update barangay profile settings."}), 403
+    payload = request.get_json(silent=True) or {}
+    current = get_barangay_settings()
+    updated = dict(current)
+    for field in ("barangay_name", "municipality", "province", "punong_barangay", "contact_number", "email_address"):
+        if field in payload and str(payload[field] or "").strip():
+            updated[field] = str(payload[field]).strip()[:180]
+    for coord in ("latitude", "longitude"):
+        if coord in payload and payload[coord] not in (None, ""):
+            try:
+                updated[coord] = float(payload[coord])
+            except (ValueError, TypeError):
+                return jsonify({"error": f"{coord} must be a valid number."}), 400
+    updated["updated_at"] = manila_now().isoformat()
+
+    # Persist to local meta store immediately
+    try:
+        supabase_repository.offline_store.set_meta(_BRGY_SETTINGS_META_KEY, json.dumps(updated))
+    except Exception:
+        pass
+    # Also persist to Supabase barangay_settings table if available
+    try:
+        client = supabase_repository._require_server()
+        client.table("barangay_settings").upsert({"id": 1, **updated}).execute()
+    except Exception:
+        pass
+
+    record_audit_log(
+        "UPDATE_BARANGAY_SETTINGS",
+        "Settings",
+        f"Updated generalized barangay profile: {updated['barangay_name']}, {updated['municipality']}, {updated['province']}.",
+        severity="info",
+    )
+    return jsonify({"data": updated})
+
+
+@app.post("/api/system/restore")
+@module_required("Settings")
+def api_system_restore():
+    user = current_user() or {}
+    if str(user.get("role") or "").lower() != "super_admin":
+        return jsonify({"error": "Only the Super Admin (Barangay Captain) can perform database restore."}), 403
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Invalid backup JSON payload."}), 400
+
+    restored = {"residents": 0, "documents": 0, "concerns": 0, "announcements": 0}
+    skipped = 0
+
+    # Safe additive restore for residents (skip existing full_name + household)
+    try:
+        existing_res = supabase_repository.list_residents() or []
+        existing_res_keys = {
+            (_norm_person_name(r.get("full_name")), str(r.get("household") or "").strip().upper())
+            for r in existing_res
+        }
+        for r in (payload.get("residents") or []):
+            if not isinstance(r, dict) or not str(r.get("full_name") or "").strip():
+                continue
+            key = (_norm_person_name(r.get("full_name")), str(r.get("household") or "UNASSIGNED").strip().upper())
+            if key in existing_res_keys:
+                skipped += 1
+                continue
+            clean = {
+                k: v for k, v in r.items()
+                if k not in ("id", "resident_id", "created_at") and not str(k).startswith("_")
+            }
+            clean.setdefault("address", "Barangay")
+            clean.setdefault("age", 18)
+            clean.setdefault("gender", "Other")
+            clean.setdefault("status", "Verified")
+            try:
+                supabase_repository.add_resident(clean)
+                existing_res_keys.add(key)
+                restored["residents"] += 1
+            except Exception:
+                skipped += 1
+    except Exception:
+        pass
+
+    # Safe additive restore for announcements
+    try:
+        existing_ann = supabase_repository.list_table("announcements", "created_at") or []
+        existing_ann_titles = {str(a.get("title") or "").strip().lower() for a in existing_ann}
+        for a in (payload.get("announcements") or []):
+            if not isinstance(a, dict) or not str(a.get("title") or "").strip():
+                continue
+            t_low = str(a.get("title")).strip().lower()
+            if t_low in existing_ann_titles:
+                skipped += 1
+                continue
+            clean = {k: v for k, v in a.items() if k not in ("id", "created_at") and not str(k).startswith("_")}
+            clean.setdefault("category", "General")
+            clean.setdefault("author", user.get("full_name") or "Administrator")
+            try:
+                supabase_repository.insert_row("announcements", clean)
+                existing_ann_titles.add(t_low)
+                restored["announcements"] += 1
+            except Exception:
+                skipped += 1
+    except Exception:
+        pass
+
+    record_audit_log(
+        "SYSTEM_RESTORE",
+        "Settings",
+        f"Restored backup snapshot: {restored['residents']} residents, {restored['announcements']} announcements added ({skipped} existing skipped).",
+        severity="warning",
+    )
+    return jsonify({"data": {"restored": restored, "skipped": skipped}})
 
 
 DEFAULT_BARANGAY_WEATHER = {
@@ -1212,8 +1987,10 @@ DEFAULT_BARANGAY_WEATHER = {
 @app.get("/api/weather")
 @login_required
 def weather():
-    default_lat = 11.0050
-    default_lon = 124.6075
+    brgy_cfg = get_barangay_settings()
+    default_lat = float(brgy_cfg.get("latitude") or 11.0050)
+    default_lon = float(brgy_cfg.get("longitude") or 124.6075)
+    brgy_loc_label = f"{brgy_cfg['barangay_name']}, {brgy_cfg['municipality']}, {brgy_cfg['province']}"
     try:
         lat_val = request.args.get("lat")
         lon_val = request.args.get("lon")
@@ -1238,7 +2015,7 @@ def weather():
             resp.raise_for_status()
             weather_data = resp.json()
             is_default = (abs(latitude - default_lat) < 0.01 and abs(longitude - default_lon) < 0.01)
-            weather_data["location"] = "Barangay Don Felipe Larrazabal, Ormoc City, Leyte" if is_default else "Detected Location"
+            weather_data["location"] = brgy_loc_label if is_default else "Detected Location"
             weather_data["source"] = "Open-Meteo Live Weather Telemetry (Verify PAGASA)"
             weather_data["source_url"] = "https://bagong.pagasa.dost.gov.ph/weather"
             weather_data["fetched_at"] = manila_now().isoformat()
@@ -1906,6 +2683,7 @@ def create_resident():
             "resident_since": manila_today().isoformat(),
             "status": req_status,
         })
+        record_audit_log("CREATE_RESIDENT", "Residents", f"Registered resident {full_name_clean} (Household {resolved_hh}).", severity="info")
         return jsonify({"data": resident}), 201
     except ValueError:
         return jsonify({"error": "Age must be a whole number"}), 400
@@ -2054,9 +2832,420 @@ def update_resident(resident_id: int):
 def delete_resident(resident_id: int):
     try:
         supabase_repository.delete_row("residents", resident_id)
+        record_audit_log("DELETE_RESIDENT", "Residents", f"Deleted resident record ID #{resident_id}.", severity="warning")
         return jsonify({"deleted": True, "id": resident_id})
     except Exception as error:
         app.logger.exception("Could not delete resident")
+        return jsonify({"error": str(error)}), 502
+
+
+# ============================================================================
+# Smart Field Survey Module (#1)
+# ============================================================================
+SURVEY_CAMPAIGN_STATUSES = {"Active", "Completed", "Paused", "Archived"}
+
+
+def _can_manage_surveys(user: dict | None) -> bool:
+    if not user:
+        return False
+    return str(user.get("role") or "").strip().lower() in {"super_admin", "admin"}
+
+
+@app.get("/api/surveys/overview")
+@module_required("Field Surveys")
+def surveys_overview():
+    user = current_user() or {}
+    can_manage = _can_manage_surveys(user)
+    user_email = str(user.get("email") or "").strip().lower()
+    today_iso = manila_today().isoformat()
+    try:
+        campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
+        responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
+
+        # Group responses by campaign_id
+        by_campaign: dict[str, list[dict]] = {}
+        for r in responses:
+            cid = str(r.get("campaign_id") or "")
+            by_campaign.setdefault(cid, []).append(r)
+
+        enriched_campaigns = []
+        total_target_hh = 0
+        total_done_hh = 0
+        active_count = 0
+        for c in campaigns:
+            cid = str(c.get("id") or "")
+            c_resps = by_campaign.get(cid, [])
+            unique_hh = {
+                str(r.get("household") or "").strip().upper()
+                for r in c_resps
+                if str(r.get("household") or "").strip()
+            }
+            target_hh = max(1, int(c.get("target_households") or 1))
+            done_hh = len(unique_hh)
+            pct = min(100, round((done_hh / target_hh) * 100))
+            status = str(c.get("status") or "Active").strip()
+            deadline = str(c.get("deadline") or "").strip()
+            is_overdue = bool(deadline and status == "Active" and deadline < today_iso and pct < 100)
+            assigned_email = str(c.get("assigned_collector_email") or "").strip().lower()
+            is_mine = bool(user_email and assigned_email and assigned_email == user_email)
+
+            if status == "Active":
+                active_count += 1
+            if status != "Archived":
+                total_target_hh += target_hh
+                total_done_hh += min(done_hh, target_hh)
+
+            enriched_campaigns.append({
+                **c,
+                "completed_households": done_hh,
+                "completed_residents": len(c_resps),
+                "completion_rate": pct,
+                "is_overdue": is_overdue,
+                "is_assigned_to_me": is_mine,
+            })
+
+        collectors = []
+        try:
+            for off in supabase_repository.list_officials():
+                if off.get("archived"):
+                    continue
+                collectors.append({
+                    "id": off.get("id"),
+                    "full_name": off.get("full_name") or off.get("email"),
+                    "email": off.get("email"),
+                    "position": off.get("position") or off.get("role") or "Official",
+                    "department": off.get("department") or "",
+                })
+        except Exception:
+            collectors = []
+
+        all_unique_hh = {
+            str(r.get("household") or "").strip().upper()
+            for r in responses
+            if str(r.get("household") or "").strip()
+        }
+        gps_tagged = sum(
+            1 for r in responses
+            if r.get("latitude") not in (None, "") and r.get("longitude") not in (None, "")
+        )
+        consent_verified = sum(1 for r in responses if r.get("consent_given", True))
+        overall_rate = min(100, round((total_done_hh / total_target_hh) * 100)) if total_target_hh else 0
+
+        return jsonify({
+            "data": {
+                "campaigns": enriched_campaigns,
+                "responses": responses[:200],
+                "collectors": collectors,
+                "can_manage": can_manage,
+                "summary": {
+                    "total_campaigns": len([c for c in enriched_campaigns if c.get("status") != "Archived"]),
+                    "active_campaigns": active_count,
+                    "total_responses": len(responses),
+                    "unique_households": len(all_unique_hh),
+                    "overall_completion_rate": overall_rate,
+                    "gps_tagged_count": gps_tagged,
+                    "consent_verified_count": consent_verified,
+                },
+            }
+        })
+    except Exception as error:
+        app.logger.exception("Could not load field surveys overview")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/surveys/campaigns")
+@module_required("Field Surveys")
+def create_survey_campaign():
+    user = current_user() or {}
+    if not _can_manage_surveys(user):
+        return jsonify({"error": "Only the Barangay Captain or Barangay Secretary can create survey campaigns."}), 403
+    payload = request.get_json(silent=True) or {}
+    title = str(payload.get("title") or "").strip()
+    if not title:
+        return jsonify({"error": "Campaign title is required."}), 400
+    target_purok = str(payload.get("target_purok") or "All Puroks").strip() or "All Puroks"
+    try:
+        target_households = int(payload.get("target_households") or 50)
+        if target_households < 1 or target_households > 50000:
+            return jsonify({"error": "Target households must be between 1 and 50,000."}), 400
+    except (ValueError, TypeError):
+        return jsonify({"error": "Target households must be a whole number."}), 400
+
+    deadline = str(payload.get("deadline") or "").strip() or None
+    if deadline:
+        try:
+            date.fromisoformat(deadline)
+        except ValueError:
+            return jsonify({"error": "Deadline must be a valid date (YYYY-MM-DD)."}), 400
+
+    assigned_name = str(payload.get("assigned_collector_name") or "").strip() or None
+    assigned_email = str(payload.get("assigned_collector_email") or "").strip().lower() or None
+    assigned_id = str(payload.get("assigned_collector_id") or "").strip() or None
+    description = str(payload.get("description") or "").strip() or None
+
+    record = {
+        "title": title,
+        "description": description,
+        "target_purok": target_purok,
+        "target_households": target_households,
+        "assigned_collector_id": assigned_id,
+        "assigned_collector_name": assigned_name,
+        "assigned_collector_email": assigned_email,
+        "deadline": deadline,
+        "status": "Active",
+        "created_by": user.get("full_name") or user.get("email") or "Barangay Official",
+    }
+    try:
+        created = supabase_repository.insert_row("survey_campaigns", record)
+        record_audit_log("CREATE_SURVEY_CAMPAIGN", "Field Surveys", f"Created survey campaign '{title}' ({target_purok}, target {target_households} HH).", severity="info")
+        return jsonify({"data": created}), 201
+    except Exception as error:
+        app.logger.exception("Could not create survey campaign")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.patch("/api/surveys/campaigns/<int:campaign_id>")
+@module_required("Field Surveys")
+def update_survey_campaign(campaign_id: int):
+    user = current_user() or {}
+    if not _can_manage_surveys(user):
+        return jsonify({"error": "Only the Barangay Captain or Barangay Secretary can update survey campaigns."}), 403
+    payload = request.get_json(silent=True) or {}
+    updates: dict[str, object] = {}
+    if "status" in payload:
+        st = str(payload.get("status") or "").strip()
+        if st not in SURVEY_CAMPAIGN_STATUSES:
+            return jsonify({"error": "Invalid campaign status."}), 400
+        updates["status"] = st
+    for field in ("title", "description", "target_purok", "assigned_collector_name", "assigned_collector_email", "assigned_collector_id", "deadline"):
+        if field in payload:
+            updates[field] = str(payload.get(field) or "").strip() or None
+    if "target_households" in payload and payload["target_households"] not in (None, ""):
+        try:
+            updates["target_households"] = max(1, int(payload["target_households"]))
+        except (ValueError, TypeError):
+            return jsonify({"error": "Target households must be a whole number."}), 400
+    if not updates:
+        return jsonify({"error": "No valid fields to update."}), 400
+    try:
+        updated = supabase_repository.update_row("survey_campaigns", campaign_id, updates)
+        return jsonify({"data": updated})
+    except Exception as error:
+        app.logger.exception("Could not update survey campaign")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/surveys/responses")
+@module_required("Field Surveys")
+def submit_field_survey():
+    user = current_user() or {}
+    payload = request.get_json(silent=True) or {}
+
+    # 1. Enforce Data Privacy Act (RA 10173) Informed Consent
+    if not bool(payload.get("consent_given")):
+        return jsonify({
+            "error": "Informed consent under the Data Privacy Act of 2012 (RA 10173) is required before submitting resident survey data."
+        }), 400
+
+    # 2. Validate required resident fields & auto-compute age from DOB
+    full_name = str(payload.get("full_name") or "").strip()
+    address = str(payload.get("address") or "").strip()
+    purok = str(payload.get("purok") or "").strip()
+    if purok and purok.lower() not in address.lower():
+        address = f"{purok}, {address}" if address else purok
+    gender = str(payload.get("gender") or payload.get("sex") or "").strip()
+    date_of_birth = str(payload.get("date_of_birth") or "").strip() or None
+    raw_age = payload.get("age")
+
+    if date_of_birth and (raw_age in (None, "")):
+        try:
+            dob = date.fromisoformat(date_of_birth)
+            today = manila_today()
+            if dob > today:
+                return jsonify({"error": "Date of birth cannot be in the future."}), 400
+            raw_age = max(1, today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day)))
+        except ValueError:
+            return jsonify({"error": "Date of birth must be a valid date."}), 400
+
+    missing = []
+    if not full_name:
+        missing.append("Full Name")
+    if not address:
+        missing.append("Address / Purok")
+    if raw_age in (None, ""):
+        missing.append("Age or Date of Birth")
+    if gender not in {"Female", "Male", "Other"}:
+        missing.append("Sex / Gender")
+    if missing:
+        return jsonify({"error": f"Please complete required fields: {', '.join(missing)}"}), 400
+
+    try:
+        age = int(raw_age)
+        if age < 0 or age > 120:
+            return jsonify({"error": "Age must be between 0 and 120."}), 400
+        if age == 0:
+            age = 1
+    except (ValueError, TypeError):
+        return jsonify({"error": "Age must be a whole number."}), 400
+
+    # 3. Duplicate resident check (automatic data validation)
+    if not bool(payload.get("allow_duplicate")):
+        norm_name = _norm_person_name(full_name)
+        try:
+            for existing in supabase_repository.list_residents():
+                if str(existing.get("status") or "").strip().lower() == "inactive":
+                    continue
+                if _norm_person_name(existing.get("full_name")) == norm_name:
+                    ex_addr = str(existing.get("address") or "").strip().lower()
+                    if not ex_addr or ex_addr == address.lower() or (purok and purok.lower() in ex_addr):
+                        return jsonify({
+                            "error": f"Possible duplicate resident detected: '{existing.get('full_name')}' already exists ({existing.get('resident_id') or existing.get('household')}). Check 'Confirm not a duplicate' only if this is a different person.",
+                            "duplicate": True,
+                            "existing_resident": {
+                                "id": existing.get("id"),
+                                "resident_id": existing.get("resident_id"),
+                                "full_name": existing.get("full_name"),
+                                "household": existing.get("household"),
+                                "address": existing.get("address"),
+                            },
+                        }), 409
+        except Exception:
+            pass
+
+    # 4. Parse optional GPS coordinates
+    lat_val = None
+    lon_val = None
+    if payload.get("latitude") not in (None, "") and payload.get("longitude") not in (None, ""):
+        try:
+            lat_val = float(payload["latitude"])
+            lon_val = float(payload["longitude"])
+            if not (-90 <= lat_val <= 90 and -180 <= lon_val <= 180):
+                return jsonify({"error": "Invalid GPS coordinates."}), 400
+        except (ValueError, TypeError):
+            return jsonify({"error": "GPS coordinates must be valid numbers."}), 400
+
+    # 5. Build resident record & sync directly into central `residents` table
+    is_head = bool(payload.get("is_head", False))
+    household_role = str(payload.get("household_role") or ("Head" if is_head else "Member")).strip() or ("Head" if is_head else "Member")
+    if household_role.lower() in ("head", "head of the family", "household head", "household leader", "leader"):
+        is_head = True
+        household_role = "Head"
+
+    is_pwd = bool(payload.get("is_pwd", False))
+    is_senior = bool(payload.get("is_senior", False)) or (age >= 60)
+    is_lgbt = bool(payload.get("is_lgbt", False))
+    is_solo_parent = bool(payload.get("is_solo_parent", False))
+    is_pregnant = bool(payload.get("is_pregnant", False))
+    is_young_parent = bool(payload.get("is_young_parent", False))
+    is_4ps = bool(payload.get("is_4ps", False))
+    is_voter = bool(payload.get("is_voter", False))
+
+    sector = _build_resident_sector_string(
+        is_head=is_head,
+        is_pwd=is_pwd,
+        is_senior=is_senior,
+        is_lgbt=is_lgbt,
+        is_solo_parent=is_solo_parent,
+        is_pregnant=is_pregnant,
+        is_young_parent=is_young_parent,
+        is_4ps=is_4ps,
+        age=age,
+    )
+    if is_voter:
+        sector = f"{sector}, Registered Voter" if sector else "Registered Voter"
+
+    raw_hh = str(payload.get("household") or "").strip()
+    resolved_hh = _resolve_household_for_resident(full_name, raw_hh, is_head)
+    now_iso = manila_now().isoformat()
+    collector_name = str(user.get("full_name") or user.get("email") or "Barangay Official").strip()
+    collector_email = str(user.get("email") or "").strip().lower() or None
+    campaign_id_raw = payload.get("campaign_id")
+    campaign_id = None
+    if campaign_id_raw not in (None, ""):
+        try:
+            campaign_id = int(campaign_id_raw)
+        except (ValueError, TypeError):
+            campaign_id = None
+
+    raw_years = payload.get("years_living_in")
+    years_living_in = None
+    if raw_years not in (None, ""):
+        try:
+            years_living_in = max(0, int(raw_years))
+        except (ValueError, TypeError):
+            years_living_in = None
+
+    resident_data = {
+        "full_name": full_name,
+        "address": address,
+        "household": resolved_hh,
+        "family_no": str(payload.get("family_no") or "").strip() or None,
+        "household_role": household_role,
+        "date_of_birth": date_of_birth,
+        "marital_status": str(payload.get("marital_status") or "").strip() or None,
+        "years_living_in": years_living_in,
+        "educational_attainment": str(payload.get("educational_attainment") or "").strip() or None,
+        "residence_type": str(payload.get("residence_type") or "").strip() or None,
+        "is_head": is_head,
+        "is_pwd": is_pwd,
+        "is_senior": is_senior,
+        "is_lgbt": is_lgbt,
+        "is_solo_parent": is_solo_parent,
+        "is_pregnant": is_pregnant,
+        "is_young_parent": is_young_parent,
+        "is_4ps": is_4ps,
+        "is_voter": is_voter,
+        "sector": sector,
+        "email": str(payload.get("email") or "").strip() or None,
+        "phone": str(payload.get("phone") or "").strip() or None,
+        "age": age,
+        "gender": gender,
+        "resident_since": manila_today().isoformat(),
+        "status": "Verified",
+        "latitude": lat_val,
+        "longitude": lon_val,
+        "consent_given": True,
+        "consent_timestamp": now_iso,
+        "survey_campaign_id": campaign_id,
+        "collected_by": collector_name,
+    }
+
+    try:
+        created_resident = supabase_repository.add_resident(resident_data)
+        res_db_id = created_resident.get("id")
+        if OfflineSyncStore.is_local_temp_id(res_db_id):
+            res_db_id = None
+        camp_db_id = campaign_id
+        if camp_db_id is not None and OfflineSyncStore.is_local_temp_id(camp_db_id):
+            camp_db_id = None
+
+        survey_response_data = {
+            "campaign_id": camp_db_id if camp_db_id is not None else campaign_id,
+            "resident_id": res_db_id,
+            "resident_name": full_name,
+            "household": resolved_hh,
+            "address": address,
+            "purok": purok or None,
+            "latitude": lat_val,
+            "longitude": lon_val,
+            "consent_given": True,
+            "consent_timestamp": now_iso,
+            "collector_id": user.get("id"),
+            "collector_name": collector_name,
+            "collector_email": collector_email,
+            "notes": str(payload.get("notes") or "").strip() or None,
+            "submitted_at": now_iso,
+        }
+        created_response = supabase_repository.insert_row("survey_responses", survey_response_data)
+        record_audit_log("SUBMIT_FIELD_SURVEY", "Field Surveys", f"Field survey submitted for {full_name} ({resolved_hh}, RA 10173 consent verified).", severity="info")
+        return jsonify({
+            "data": {
+                "resident": created_resident,
+                "survey_response": created_response,
+            }
+        }), 201
+    except Exception as error:
+        app.logger.exception("Could not submit field survey response")
         return jsonify({"error": str(error)}), 502
 
 
@@ -2199,13 +3388,15 @@ def _send_gmail_notification(
             msg.set_content(clean_body)
 
             html_lines = "<br>".join(html_lib.escape(line) for line in clean_body.splitlines())
+            brgy_footer = get_barangay_settings()
+            brgy_footer_txt = html_lib.escape(f"{brgy_footer['barangay_name']}, {brgy_footer['municipality']}, {brgy_footer['province']}")
             html_body = (
                 f"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;"
                 f"padding:20px;border:1px solid #e2e8f0;border-radius:10px;color:#0f172a;'>"
                 f"<h2 style='color:#0b2545;margin-top:0;'>SmartBarangay Official Notification</h2>"
                 f"<p style='font-size:14px;line-height:1.6;color:#334155;'>{html_lines}</p>"
                 f"<hr style='border:none;border-top:1px solid #e2e8f0;margin:16px 0;'>"
-                f"<small style='color:#64748b;'>Barangay Don Felipe Larrazabal, Ormoc City, Leyte</small>"
+                f"<small style='color:#64748b;'>{brgy_footer_txt}</small>"
                 f"</div>"
             )
             msg.add_alternative(html_body, subtype="html")
@@ -2654,7 +3845,15 @@ def update_document(document_id):
         updates["transaction_history"] = tx_history
 
     try:
-        return jsonify({"data": supabase_repository.update_row("documents", document_id, updates)})
+        updated_doc = supabase_repository.update_row("documents", document_id, updates)
+        doc_action = "APPROVE_DOCUMENT" if updates.get("status") == "Approved" else ("REJECT_DOCUMENT" if updates.get("status") == "Rejected" else "UPDATE_DOCUMENT")
+        record_audit_log(
+            doc_action,
+            "Documents",
+            f"{doc_action.replace('_', ' ').title()}: {doc.get('document_type') or 'Document'} #{document_id} for {resident_name} (status: {updates.get('status') or doc.get('status')}).",
+            severity="info",
+        )
+        return jsonify({"data": updated_doc})
     except RepositoryConfigurationError as error:
         return jsonify({"error": str(error), "configured": False}), 503
     except Exception as error:
@@ -3371,6 +4570,248 @@ def send_released_document_email(document_id: int):
 
 
 @app.get("/api/documents/<int:document_id>/pdf")
+# ============================================================================
+# AI-Assisted Smart Governance Pre-Approval & Data Quality Engine (#9)
+# ============================================================================
+@app.get("/api/ai/governance/document-review/<int:document_id>")
+@module_required("Documents")
+def ai_governance_document_review(document_id: int):
+    try:
+        doc = supabase_repository.get_row("documents", document_id)
+        if not doc:
+            return jsonify({"error": "Document request not found."}), 404
+        residents = supabase_repository.list_residents() or []
+        all_docs = supabase_repository.list_table("documents", "created_at") or []
+        concerns = supabase_repository.list_table("concerns", "created_at") or []
+
+        req_name = str(doc.get("resident_name") or "").strip()
+        req_email = str(doc.get("resident_email") or "").strip().lower()
+        doc_type = str(doc.get("document_type") or "").strip()
+        norm_target = _norm_person_name(req_name)
+
+        # 1. Resident Verification & Duplicate Resident Check
+        matched_residents = [
+            r for r in residents
+            if str(r.get("status") or "").lower() != "inactive"
+            and (
+                (_norm_person_name(r.get("full_name")) == norm_target and norm_target)
+                or (req_email and str(r.get("email") or "").strip().lower() == req_email)
+            )
+        ]
+        primary_res = matched_residents[0] if matched_residents else None
+        duplicate_res_flag = len(matched_residents) > 1
+
+        checks = []
+        score = 100
+        critical_flags = 0
+
+        if primary_res and str(primary_res.get("status") or "").lower() == "verified":
+            checks.append({
+                "key": "resident_match",
+                "status": "pass",
+                "title": "Resident Verified in Central Database",
+                "detail": f"Matched {primary_res.get('full_name')} ({primary_res.get('resident_id') or primary_res.get('household')}, {primary_res.get('address') or 'Verified'}).",
+            })
+        elif primary_res:
+            score -= 20
+            checks.append({
+                "key": "resident_match",
+                "status": "warn",
+                "title": "Resident Found — Pending Verification",
+                "detail": f"Resident {primary_res.get('full_name')} is currently '{primary_res.get('status') or 'Pending'}'. Verify identity before approval.",
+            })
+        else:
+            score -= 40
+            critical_flags += 1
+            checks.append({
+                "key": "resident_match",
+                "status": "fail",
+                "title": "Applicant Not Found in Resident Registry",
+                "detail": f"No active resident record matched '{req_name}'. Confirm proof of residency or register resident first.",
+            })
+
+        # 2. Documentary Requirements & Completeness Check
+        missing_reqs = []
+        if not str(doc.get("purpose") or "").strip():
+            missing_reqs.append("Purpose")
+        if not (str(doc.get("applicant_address") or "").strip() or (primary_res and str(primary_res.get("address") or "").strip())):
+            missing_reqs.append("Address")
+        if not (str(doc.get("applicant_contact") or "").strip() or (primary_res and str(primary_res.get("phone") or "").strip())):
+            missing_reqs.append("Contact Number")
+        if doc_type == "Business Clearance":
+            if not str(doc.get("business_name") or "").strip():
+                missing_reqs.append("Business Name")
+            if not str(doc.get("business_address") or "").strip():
+                missing_reqs.append("Business Address")
+
+        if not missing_reqs:
+            checks.append({
+                "key": "requirements",
+                "status": "pass",
+                "title": "Documentary Requirements Complete",
+                "detail": f"All mandatory fields for {doc_type} are complete.",
+            })
+        else:
+            score -= min(30, 10 * len(missing_reqs))
+            critical_flags += 1
+            checks.append({
+                "key": "requirements",
+                "status": "fail",
+                "title": "Incomplete Documentary Requirements",
+                "detail": f"Missing: {', '.join(missing_reqs)}.",
+            })
+
+        # 3. Duplicate Document Request Check
+        dup_docs = [
+            d for d in all_docs
+            if str(d.get("id")) != str(doc.get("id"))
+            and _norm_person_name(d.get("resident_name")) == norm_target
+            and str(d.get("document_type") or "").strip().lower() == doc_type.lower()
+            and str(d.get("status") or "").strip() in ("Pending", "In Progress", "Processing", "Approved")
+            and not d.get("is_expired")
+        ]
+        if dup_docs:
+            score -= 25
+            critical_flags += 1
+            ref = dup_docs[0].get("request_id") or f"#{dup_docs[0].get('id')}"
+            checks.append({
+                "key": "duplicate_request",
+                "status": "fail",
+                "title": "Duplicate Active Request Detected",
+                "detail": f"Found {len(dup_docs)} other active {doc_type} request(s) for {req_name} (e.g., {ref}, status: {dup_docs[0].get('status')}).",
+            })
+        elif duplicate_res_flag:
+            score -= 10
+            checks.append({
+                "key": "duplicate_request",
+                "status": "warn",
+                "title": "Possible Duplicate Resident Record",
+                "detail": f"{len(matched_residents)} resident entries share the name '{req_name}'. Consider merging duplicate records.",
+            })
+        else:
+            checks.append({
+                "key": "duplicate_request",
+                "status": "pass",
+                "title": "No Duplicate Requests Found",
+                "detail": f"No conflicting active {doc_type} request or duplicate resident record.",
+            })
+
+        # 4. Community Concerns / Clearance Standing Check
+        open_flagged = [
+            c for c in concerns
+            if str(c.get("status") or "").strip() not in ("Resolved", "Closed", "Archived")
+            and norm_target
+            and (
+                norm_target in _norm_person_name(c.get("title"))
+                or norm_target in _norm_person_name(c.get("description"))
+            )
+        ]
+        if open_flagged:
+            score -= 15
+            checks.append({
+                "key": "standing",
+                "status": "warn",
+                "title": "Open Community Concern Reference",
+                "detail": f"{len(open_flagged)} open concern record(s) mention this resident. Review before issuing clearance.",
+            })
+        else:
+            checks.append({
+                "key": "standing",
+                "status": "pass",
+                "title": "Good Barangay Standing",
+                "detail": "No unresolved escalated concerns referencing this applicant.",
+            })
+
+        score = max(0, min(100, score))
+        if critical_flags == 0 and score >= 85:
+            verdict = "RECOMMEND_APPROVE"
+            verdict_label = "Recommended for Approval"
+            tone = "green"
+            summary_text = (
+                f"AI Governance verified {req_name} in the central resident registry with complete {doc_type} requirements "
+                f"and no duplicate requests. Safe for Barangay Secretary approval."
+            )
+        elif critical_flags == 0:
+            verdict = "REVIEW_REQUIRED"
+            verdict_label = "Secretary Review Recommended"
+            tone = "amber"
+            summary_text = (
+                f"Applicant {req_name} passed core checks with minor warnings (score {score}/100). "
+                f"Please confirm flagged items before finalizing approval."
+            )
+        else:
+            verdict = "HOLD_OR_REJECT"
+            verdict_label = "Hold — Action Required Before Approval"
+            tone = "red"
+            summary_text = (
+                f"AI Governance detected {critical_flags} critical issue(s) for {req_name}'s {doc_type} request. "
+                f"Resolve missing requirements, residency verification, or duplicate request before approving."
+            )
+
+        return jsonify({
+            "data": {
+                "document_id": document_id,
+                "score": score,
+                "verdict": verdict,
+                "verdict_label": verdict_label,
+                "tone": tone,
+                "summary": summary_text,
+                "checks": checks,
+                "evaluated_at": manila_now().isoformat(),
+            }
+        })
+    except Exception as error:
+        app.logger.exception("AI governance document review failed")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.get("/api/ai/governance/quality")
+@module_required("Settings")
+def ai_governance_quality():
+    try:
+        residents = [
+            r for r in (supabase_repository.list_residents() or [])
+            if str(r.get("status") or "").lower() != "inactive"
+        ]
+        total = len(residents)
+        complete_cnt = 0
+        verified_cnt = 0
+        incomplete_cnt = 0
+        seen_names: dict[str, int] = {}
+        for r in residents:
+            if str(r.get("status") or "").lower() == "verified":
+                verified_cnt += 1
+            core_ok = all(
+                str(r.get(f) or "").strip()
+                for f in ("full_name", "address", "gender", "household")
+            ) and bool(r.get("age"))
+            has_contact_or_dob = bool(str(r.get("phone") or "").strip() or str(r.get("email") or "").strip() or str(r.get("date_of_birth") or "").strip())
+            if core_ok and has_contact_or_dob:
+                complete_cnt += 1
+            else:
+                incomplete_cnt += 1
+            nm = _norm_person_name(r.get("full_name"))
+            if nm:
+                seen_names[nm] = seen_names.get(nm, 0) + 1
+
+        dup_pairs = sum(cnt - 1 for cnt in seen_names.values() if cnt > 1)
+        quality_pct = round((complete_cnt / total) * 100, 1) if total else 100.0
+        verified_pct = round((verified_cnt / total) * 100, 1) if total else 100.0
+
+        return jsonify({
+            "data": {
+                "total_residents": total,
+                "data_quality_score": quality_pct,
+                "verified_rate": verified_pct,
+                "duplicate_records": dup_pairs,
+                "incomplete_records": incomplete_cnt,
+            }
+        })
+    except Exception as error:
+        app.logger.exception("Could not compute AI governance quality metrics")
+        return jsonify({"error": str(error)}), 502
+
+
 @app.get("/api/documents/<int:document_id>/certificate.pdf")
 @login_required
 def download_certificate(document_id: int):
@@ -3573,6 +5014,7 @@ def register_account():
             position=position,
             phone=phone,
         )
+        record_audit_log("REGISTER_OFFICIAL", "Officials", f"Registered official {payload['full_name']} ({position or assigned_role}, {payload['email']}).", severity="info")
         return jsonify({"data": user}), 201
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
