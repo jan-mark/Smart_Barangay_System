@@ -3343,6 +3343,29 @@
             if (descEl) {
                 descEl.textContent = String(record.description || '').trim() || 'No additional description provided.';
             }
+            const photoUrl = String(record.photo_url || record.image_url || '').trim();
+            let photoWrap = document.querySelector('#concern-view-photo-wrap');
+            if (!photoWrap && descEl?.parentElement) {
+                photoWrap = document.createElement('div');
+                photoWrap.id = 'concern-view-photo-wrap';
+                photoWrap.style.cssText = 'margin-top: 12px;';
+                descEl.insertAdjacentElement('afterend', photoWrap);
+            }
+            if (photoWrap) {
+                if (photoUrl) {
+                    photoWrap.hidden = false;
+                    photoWrap.innerHTML = `
+                        <div style="font-size:11.5px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:6px;">Submitted Photo Evidence</div>
+                        <a href="${escapeHtml(photoUrl)}" target="_blank" rel="noopener" title="Click to open full-size photo">
+                            <img src="${escapeHtml(photoUrl)}" alt="Concern photo evidence" style="width:100%;max-height:320px;object-fit:cover;border-radius:10px;border:1px solid #E2E8F0;display:block;cursor:zoom-in;">
+                        </a>
+                        <a href="${escapeHtml(photoUrl)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:12px;color:#1D4ED8;font-weight:600;text-decoration:underline;">Open full image in new tab</a>
+                    `;
+                } else {
+                    photoWrap.hidden = true;
+                    photoWrap.innerHTML = '';
+                }
+            }
             concernViewModal.hidden = false;
             lucide.createIcons();
         };
@@ -3387,8 +3410,11 @@
             const accent = concernAccentForRecord(record, idx);
             const author = String(record.submitted_by || 'Resident').trim();
             const dateStr = record.submitted_at ? smartBarangayTime.formatDate(record.submitted_at) : '';
-            const metaHtml = `<span class="concern-meta-author">${escapeHtml(author)}</span>${dateStr ? `<span class="concern-meta-date">${escapeHtml(dateStr)}</span>` : ''}`;
-            return `<article class="concern-row concern-title-card ${accent}" role="button" tabindex="0" data-concern-id="${escapeHtml(record.id)}"><div class="concern-card-copy"><h3 class="concern-title-only">${escapeHtml(record.title || 'Untitled Concern')}</h3><div class="concern-card-meta">${metaHtml}</div></div><i data-lucide="chevron-right" class="concern-title-chevron"></i></article>`;
+            const photoUrl = String(record.photo_url || record.image_url || '').trim();
+            const photoBadge = photoUrl ? `<span style="background:#EFF6FF;color:#1D4ED8;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;">📷 Photo attached</span>` : '';
+            const thumbHtml = photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="Concern photo" style="width:46px;height:46px;object-fit:cover;border-radius:8px;border:1px solid #E2E8F0;flex-shrink:0;">` : '';
+            const metaHtml = `<span class="concern-meta-author">${escapeHtml(author)}</span>${dateStr ? `<span class="concern-meta-date">${escapeHtml(dateStr)}</span>` : ''}${photoBadge}`;
+            return `<article class="concern-row concern-title-card ${accent}" role="button" tabindex="0" data-concern-id="${escapeHtml(record.id)}">${thumbHtml}<div class="concern-card-copy"><h3 class="concern-title-only">${escapeHtml(record.title || 'Untitled Concern')}</h3><div class="concern-card-meta">${metaHtml}</div></div><i data-lucide="chevron-right" class="concern-title-chevron"></i></article>`;
         };
         const getConcernDateParts = (record) => {
             const raw = record?.submitted_at || record?.created_at || '';
@@ -4565,6 +4591,16 @@
                     ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(cRec.latitude)},${encodeURIComponent(cRec.longitude)}" target="_blank" rel="noopener" style="color: #1D4ED8; font-weight: 600; text-decoration: underline;">View Pin (${Number(cRec.latitude).toFixed(4)}, ${Number(cRec.longitude).toFixed(4)})</a>`
                     : 'Barangay Don Felipe Larrazabal';
 
+                const cPhotoUrl = String(cRec.photo_url || cRec.image_url || '').trim();
+                const cPhotoBlock = cPhotoUrl ? `
+                    <div style="margin-top:6px;">
+                        <strong style="color:#64748B;display:block;font-size:11px;text-transform:uppercase;margin-bottom:4px;">Photo Evidence:</strong>
+                        <a href="${escapeHtml(cPhotoUrl)}" target="_blank" rel="noopener" title="Open full-size photo">
+                            <img src="${escapeHtml(cPhotoUrl)}" alt="Concern photo" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px;border:1px solid #E2E8F0;display:block;">
+                        </a>
+                    </div>
+                ` : '';
+
                 document.querySelector('#concern-details-box').innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px;">
                         <strong style="font-size: 14px; color: #0B2545;">${escapeHtml(cRec.title || 'Community Concern')}</strong>
@@ -4574,9 +4610,10 @@
                         <strong style="color: #64748B; display: block; font-size: 11px; text-transform: uppercase;">Resident Description:</strong>
                         ${escapeHtml(cRec.description || 'No additional description provided.')}
                     </div>
+                    ${cPhotoBlock}
                     <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid #E2E8F0; padding-top: 6px; color: #64748B; font-size: 12px;">
                         <span>Submitted by: <strong style="color: #0B2545;">${escapeHtml(cRec.submitted_by || 'Resident')}</strong> (${escapeHtml(smartBarangayTime.formatDate(cRec.submitted_at))})</span>
-                        <span>Category: <strong style="color: #0B2545;">${escapeHtml(cRec.category || 'General')}</strong> · Location: ${mapLink}</span>
+                        <span>Category: <strong style="color: #0B2545;">${escapeHtml(cRec.category || 'General')}</strong>${hasCoords ? ` · Location: ${mapLink}` : ''}</span>
                     </div>
                 `;
 

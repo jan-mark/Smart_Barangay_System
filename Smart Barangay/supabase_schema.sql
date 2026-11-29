@@ -111,6 +111,7 @@ alter table public.concerns add column if not exists reporter_id uuid references
 alter table public.concerns add column if not exists description text;
 alter table public.concerns add column if not exists latitude double precision;
 alter table public.concerns add column if not exists longitude double precision;
+alter table public.concerns add column if not exists photo_url text;
 
 alter table public.documents drop constraint if exists documents_status_check;
 alter table public.documents add constraint documents_status_check check (status in ('Pending', 'In Progress', 'Processing', 'Approved', 'Rejected', 'Resolved'));
