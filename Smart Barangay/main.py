@@ -742,8 +742,177 @@ def get_security_alerts():
 def log_system_backup():
     payload = request.get_json(silent=True) or {}
     detail = str(payload.get("details") or "Full JSON system backup downloaded.").strip()
+    now_iso = manila_now().isoformat()
+    try:
+        supabase_repository.offline_store.set_meta("last_backup_at", now_iso)
+    except Exception:
+        pass
     record_audit_log("SYSTEM_BACKUP", "Settings", detail, severity="info")
-    return jsonify({"logged": True})
+    return jsonify({"logged": True, "backup_at": now_iso})
+
+
+@app.post("/api/system/maintenance")
+@module_required("Settings")
+def set_scheduled_maintenance():
+    user = current_user() or {}
+    if str(user.get("role") or "").lower() not in ("super_admin", "admin"):
+        return jsonify({"error": "Only the Barangay Captain or Barangay Secretary can schedule maintenance notices."}), 403
+    payload = request.get_json(silent=True) or {}
+    message = str(payload.get("message") or "").strip()[:300]
+    scheduled_for = str(payload.get("scheduled_for") or "").strip()[:80]
+    if not message:
+        try:
+            supabase_repository.offline_store.set_meta("scheduled_maintenance_v1", "")
+        except Exception:
+            pass
+        record_audit_log("MAINTENANCE_CLEARED", "Settings", "Cleared scheduled system maintenance notice.", severity="info")
+        return jsonify({"cleared": True})
+    notice = {
+        "message": message,
+        "scheduled_for": scheduled_for or "Upcoming window",
+        "created_by": user.get("full_name") or user.get("email") or "Administrator",
+        "updated_at": manila_now().isoformat(),
+    }
+    try:
+        supabase_repository.offline_store.set_meta("scheduled_maintenance_v1", json.dumps(notice))
+    except Exception:
+        pass
+    record_audit_log("MAINTENANCE_SCHEDULED", "Settings", f"Scheduled maintenance: {message} ({notice['scheduled_for']}).", severity="warning")
+    return jsonify({"data": notice})
+
+
+@app.get("/api/system/notifications")
+@login_required
+def get_system_notifications():
+    import shutil
+
+    user = current_user() or {}
+    role = str(user.get("role") or "").lower()
+    user_email = str(user.get("email") or "").strip().lower()
+    is_admin = role in ("super_admin", "admin")
+    today = manila_today()
+    now_iso = manila_now().isoformat()
+    alerts: list[dict] = []
+
+    # 1. Survey Assignments & Deadlines (#10)
+    try:
+        campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
+        for c in campaigns:
+            if str(c.get("status") or "Active") != "Active":
+                continue
+            assigned_email = str(c.get("assigned_collector_email") or "").strip().lower()
+            is_mine = bool(user_email and assigned_email and assigned_email == user_email)
+            deadline_str = str(c.get("deadline") or "").strip()
+            days_left = None
+            if deadline_str:
+                try:
+                    days_left = (date.fromisoformat(deadline_str[:10]) - today).days
+                except ValueError:
+                    days_left = None
+            if is_mine or is_admin:
+                if days_left is not None and days_left < 0:
+                    alerts.append({
+                        "key": f"survey:overdue:{c.get('id')}",
+                        "category": "survey",
+                        "title": f"Overdue Survey: {c.get('title') or 'Field Survey'}",
+                        "subtitle": f"{c.get('target_purok') or 'All Puroks'} · Due {deadline_str} ({abs(days_left)}d overdue)",
+                        "statusLabel": "Overdue",
+                        "statusTone": "danger",
+                        "timestamp": c.get("created_at") or now_iso,
+                    })
+                elif days_left is not None and days_left <= 7:
+                    alerts.append({
+                        "key": f"survey:due:{c.get('id')}",
+                        "category": "survey",
+                        "title": f"Survey Deadline Soon: {c.get('title') or 'Field Survey'}",
+                        "subtitle": f"{c.get('target_purok') or 'All Puroks'} · Due {deadline_str} ({days_left}d left)",
+                        "statusLabel": "Due Soon",
+                        "statusTone": "warn",
+                        "timestamp": c.get("created_at") or now_iso,
+                    })
+                elif is_mine:
+                    alerts.append({
+                        "key": f"survey:assigned:{c.get('id')}",
+                        "category": "survey",
+                        "title": f"Assigned Field Survey: {c.get('title') or 'Field Survey'}",
+                        "subtitle": f"{c.get('target_purok') or 'All Puroks'} · Target {c.get('target_households') or 50} households",
+                        "statusLabel": "Assigned",
+                        "statusTone": "info",
+                        "timestamp": c.get("created_at") or now_iso,
+                    })
+    except Exception:
+        pass
+
+    # 2. Scheduled System Maintenance & Updates (#10)
+    try:
+        raw_maint = supabase_repository.offline_store.get_meta("scheduled_maintenance_v1")
+        if raw_maint:
+            maint = json.loads(raw_maint)
+            if isinstance(maint, dict) and maint.get("message"):
+                alerts.append({
+                    "key": f"system:maintenance:{maint.get('updated_at', '')}",
+                    "category": "system",
+                    "title": f"Scheduled Maintenance ({maint.get('scheduled_for') or 'Upcoming'})",
+                    "subtitle": str(maint.get("message")),
+                    "statusLabel": "Maintenance",
+                    "statusTone": "warn",
+                    "timestamp": maint.get("updated_at") or now_iso,
+                })
+    except Exception:
+        pass
+
+    # 3. Database Backup Status & Low Storage Warnings (Admins only) (#10)
+    if is_admin:
+        try:
+            last_bak = supabase_repository.offline_store.get_meta("last_backup_at")
+            if not last_bak:
+                alerts.append({
+                    "key": "system:backup:none",
+                    "category": "system",
+                    "title": "Database Backup Recommended",
+                    "subtitle": "No recent JSON database backup recorded. Go to Settings -> Data & Backup -> Backup Now.",
+                    "statusLabel": "Backup Due",
+                    "statusTone": "warn",
+                    "timestamp": now_iso,
+                })
+            else:
+                try:
+                    bak_dt = datetime.fromisoformat(last_bak.replace("Z", "+00:00"))
+                    age_days = (manila_now().date() - bak_dt.date()).days
+                    if age_days >= 7:
+                        alerts.append({
+                            "key": f"system:backup:stale:{bak_dt.date().isoformat()}",
+                            "category": "system",
+                            "title": "Database Backup Overdue",
+                            "subtitle": f"Last backup was {age_days} days ago. Run a fresh backup in Settings -> Data & Backup.",
+                            "statusLabel": "Backup Due",
+                            "statusTone": "warn",
+                            "timestamp": last_bak,
+                        })
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        try:
+            check_path = os.path.dirname(os.path.abspath(__file__))
+            usage = shutil.disk_usage(check_path)
+            free_pct = round((usage.free / usage.total) * 100, 1) if usage.total else 100.0
+            free_gb = round(usage.free / (1024 ** 3), 2)
+            if free_pct < 15.0:
+                alerts.append({
+                    "key": f"system:storage:low:{int(free_pct)}",
+                    "category": "system",
+                    "title": f"Low System Storage Warning ({free_pct}% Free)",
+                    "subtitle": f"Only {free_gb} GB remaining on server storage. Archive or clean old exports.",
+                    "statusLabel": "Low Storage",
+                    "statusTone": "danger",
+                    "timestamp": now_iso,
+                })
+        except Exception:
+            pass
+
+    return jsonify({"data": alerts})
 
 
 @app.get("/api/me")

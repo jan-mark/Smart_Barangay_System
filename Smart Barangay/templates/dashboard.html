@@ -1381,6 +1381,20 @@
                                             </button>
                                             <input type="file" id="settings-restore-file" accept=".json" hidden>
                                         </div>
+                                        <div class="settings-toggle-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+                                            <div class="settings-toggle-info">
+                                                <div>
+                                                    <strong>Scheduled System Maintenance &amp; Updates</strong>
+                                                    <small>Broadcast a maintenance advisory to the Notifications bell for all staff.</small>
+                                                </div>
+                                            </div>
+                                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                                <input type="text" id="settings-maint-when" placeholder="e.g., Sunday 10:00 PM - 11:00 PM" style="flex:1;min-width:170px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px;">
+                                                <input type="text" id="settings-maint-msg" placeholder="Maintenance notice details..." style="flex:2;min-width:200px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px;">
+                                                <button type="button" class="settings-blue-btn" id="settings-maint-save-btn" style="height:36px;font-size:12.5px;padding:0 12px;">Post Notice</button>
+                                                <button type="button" class="outline-button" id="settings-maint-clear-btn" style="height:36px;font-size:12.5px;padding:0 12px;">Clear</button>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -6401,6 +6415,47 @@
             reader.readAsText(file);
         });
 
+        // Scheduled System Maintenance Notice (#10)
+        document.querySelector('#settings-maint-save-btn')?.addEventListener('click', async () => {
+            const scheduled_for = String(document.querySelector('#settings-maint-when')?.value || '').trim();
+            const message = String(document.querySelector('#settings-maint-msg')?.value || '').trim();
+            if (!message) {
+                showToast('Please enter a maintenance notice message');
+                return;
+            }
+            try {
+                const resp = await fetch('/api/system/maintenance', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ scheduled_for, message })
+                });
+                const res = await resp.json();
+                showToast(resp.ok ? 'Scheduled maintenance notice posted to Notifications!' : (res.error || 'Could not post notice'));
+                if (resp.ok && typeof loadNotifications === 'function') loadNotifications();
+            } catch {
+                showToast('Could not reach server');
+            }
+        });
+        document.querySelector('#settings-maint-clear-btn')?.addEventListener('click', async () => {
+            try {
+                const resp = await fetch('/api/system/maintenance', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: '' })
+                });
+                if (resp.ok) {
+                    const w = document.querySelector('#settings-maint-when');
+                    const m = document.querySelector('#settings-maint-msg');
+                    if (w) w.value = '';
+                    if (m) m.value = '';
+                    showToast('Maintenance notice cleared');
+                    if (typeof loadNotifications === 'function') loadNotifications();
+                }
+            } catch {
+                showToast('Could not reach server');
+            }
+        });
+
         const menuToggle = document.querySelector('.menu-toggle');
         const sidebarCollapseBtn = document.querySelector('#sidebar-collapse-btn');
         const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
@@ -8621,17 +8676,19 @@
                 return;
             }
             try {
-                const [docRes, conRes, wxRes, secRes] = await Promise.all([
+                const [docRes, conRes, wxRes, secRes, sysRes] = await Promise.all([
                     allowDoc ? fetch('/api/documents').catch(() => null) : Promise.resolve(null),
                     allowCon ? fetch('/api/concerns').catch(() => null) : Promise.resolve(null),
                     allowWx ? fetch('/api/weather-alerts').catch(() => null) : Promise.resolve(null),
-                    allowedAccessSet.has('Settings') ? fetch('/api/security/alerts').catch(() => null) : Promise.resolve(null)
+                    allowedAccessSet.has('Settings') ? fetch('/api/security/alerts').catch(() => null) : Promise.resolve(null),
+                    fetch('/api/system/notifications').catch(() => null)
                 ]);
 
                 const docs = allowDoc ? ((docRes && docRes.ok) ? ((await docRes.json()).data || []) : (pageData.Documents || [])) : [];
                 const concerns = allowCon ? ((conRes && conRes.ok) ? ((await conRes.json()).data || []) : (pageData.Concerns || [])) : [];
                 const wxAlerts = allowWx ? ((wxRes && wxRes.ok) ? ((await wxRes.json()).data || []) : (pageData['Weather & Alerts'] || [])) : [];
                 const secAlerts = (secRes && secRes.ok) ? ((await secRes.json()).data || []) : [];
+                const sysAlerts = (sysRes && sysRes.ok) ? ((await sysRes.json()).data || []) : [];
 
                 const items = [];
 
@@ -8739,6 +8796,23 @@
                         timeMs: parseNotifTimestamp(ts),
                         timeLabel: smartBarangayTime.formatDate(ts) || 'Recent',
                         raw: sa
+                    });
+                });
+
+                // 5. Smart System Notifications (Survey deadlines, Backup status, Low storage, Maintenance)
+                sysAlerts.forEach((sn) => {
+                    const ts = sn.timestamp;
+                    items.push({
+                        key: sn.key || `sys:${sn.title}`,
+                        type: sn.category === 'survey' ? 'document' : 'weather',
+                        recordId: sn.key || 'system',
+                        title: sn.title || 'System Notification',
+                        subtitle: sn.subtitle || '',
+                        statusLabel: sn.statusLabel || 'System',
+                        statusTone: sn.statusTone || 'info',
+                        timeMs: parseNotifTimestamp(ts),
+                        timeLabel: smartBarangayTime.formatDate(ts) || 'Now',
+                        raw: sn
                     });
                 });
 
