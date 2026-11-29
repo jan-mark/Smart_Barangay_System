@@ -103,11 +103,17 @@ button {
     max-height: 100vh;
     flex: 0 0 242px;
     overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     background: linear-gradient(180deg, #091E3A 0%, #0B2545 60%, #0D2D56 100%);
     border-right: 1px solid #133863;
     display: flex;
     flex-direction: column;
     transition: width .2s ease, flex-basis .2s ease, transform .2s ease;
+}
+
+.sidebar::-webkit-scrollbar {
+    display: none;
 }
 
 .sidebar.collapsed {
@@ -157,8 +163,8 @@ button {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 6px;
-    padding: 14px 14px 12px;
+    gap: 10px;
+    padding: 22px 16px 18px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -262,23 +268,23 @@ button {
 }
 
 .main-nav {
-    padding: 8px 10px;
+    padding: 14px 12px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
 }
 
 .nav-item {
-    height: 35px;
-    padding: 0 12px;
+    height: 42px;
+    padding: 0 14px;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     color: #CBD5E1;
     text-decoration: none;
     border: 1px solid transparent;
-    border-radius: 9px;
-    font-size: 13px;
+    border-radius: 10px;
+    font-size: 13.5px;
     font-weight: 500;
     transition: all .16s ease;
 }
@@ -333,11 +339,11 @@ button {
 
 .sidebar-footer {
     margin-top: auto;
-    padding: 8px 10px 10px;
+    padding: 12px 12px 18px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
 }
 
 .nav-item[hidden],
