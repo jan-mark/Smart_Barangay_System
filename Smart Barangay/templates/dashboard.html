@@ -6991,11 +6991,11 @@
             const badges = [];
             const age = Number(resident.age || 0);
             if (age < 18) {
-                badges.push(`<span class="badge-sector badge-kid">Minor (${age})</span>`);
+                badges.push('<span class="badge-sector badge-kid">Minor</span>');
             } else if (resident.is_senior || age >= 60) {
-                badges.push(`<span class="badge-sector badge-senior">Senior Citizen (${age})</span>`);
+                badges.push('<span class="badge-sector badge-senior">Senior Citizen</span>');
             } else {
-                badges.push(`<span class="badge-sector badge-adult">Adult (${age})</span>`);
+                badges.push('<span class="badge-sector badge-adult">Adult</span>');
             }
             if (resident.is_pwd) {
                 badges.push('<span class="badge-sector badge-pwd">PWD</span>');
