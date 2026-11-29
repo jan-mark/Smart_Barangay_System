@@ -8579,7 +8579,10 @@
             const typeMeta = {
                 document: { icon: 'file-text', tone: 'is-doc', label: 'Document Request' },
                 concern: { icon: 'megaphone', tone: 'is-concern', label: 'Community Concern' },
-                weather: { icon: 'cloud-lightning', tone: 'is-weather', label: 'Weather Alert' }
+                weather: { icon: 'cloud-lightning', tone: 'is-weather', label: 'Weather Alert' },
+                survey: { icon: 'clipboard-list', tone: 'is-doc', label: 'Field Survey' },
+                security: { icon: 'shield-alert', tone: 'is-concern', label: 'Security Alert' },
+                system: { icon: 'server', tone: 'is-doc', label: 'System Notice' }
             };
 
             notificationList.innerHTML = visibleItems.map((item) => {
@@ -8793,7 +8796,7 @@
                     const ts = sa.created_at;
                     items.push({
                         key: `security:${sa.id || sa.created_at}`,
-                        type: 'concern',
+                        type: 'security',
                         recordId: sa.id || 'security',
                         title: `Security Alert: ${sa.action || 'Suspicious Activity'}`,
                         subtitle: sa.details || 'Review Settings -> Security & Access -> Audit Logs',
@@ -8810,7 +8813,7 @@
                     const ts = sn.timestamp;
                     items.push({
                         key: sn.key || `sys:${sn.title}`,
-                        type: sn.category === 'survey' ? 'document' : 'weather',
+                        type: sn.category === 'survey' ? 'survey' : 'system',
                         recordId: sn.key || 'system',
                         title: sn.title || 'System Notification',
                         subtitle: sn.subtitle || '',

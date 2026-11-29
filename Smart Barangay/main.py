@@ -895,11 +895,11 @@ def get_system_notifications():
             pass
 
         try:
-            check_path = os.path.dirname(os.path.abspath(__file__))
+            check_path = "/tmp" if os.getenv("VERCEL") else os.path.dirname(os.path.abspath(__file__))
             usage = shutil.disk_usage(check_path)
             free_pct = round((usage.free / usage.total) * 100, 1) if usage.total else 100.0
             free_gb = round(usage.free / (1024 ** 3), 2)
-            if free_pct < 15.0:
+            if usage.total > 0 and free_pct < 15.0:
                 alerts.append({
                     "key": f"system:storage:low:{int(free_pct)}",
                     "category": "system",
