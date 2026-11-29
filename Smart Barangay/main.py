@@ -1582,7 +1582,6 @@ def download_report(report_name: str):
             purok_lbl = "All Puroks" if purok.lower() == "all" else purok
             filters_summary = f"Period: {period_lbl} · Sector: {grp_lbl} · Purok: {purok_lbl}"
             columns = [
-                ("resident_id", "Resident ID"),
                 ("full_name", "Full Name"),
                 ("age", "Age"),
                 ("gender", "Sex"),
@@ -1590,7 +1589,6 @@ def download_report(report_name: str):
                 ("household", "Household Number"),
                 ("address", "Address"),
                 ("sector", "Sector"),
-                ("status", "Status"),
             ]
             verified_cnt = sum(1 for r in filtered if str(r.get("status") or "").lower() == "verified")
             hh_cnt = len({str(r.get("household") or "").strip() for r in filtered if str(r.get("household") or "").strip()})
