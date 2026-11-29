@@ -329,7 +329,7 @@
                     <style>
                         .fs-header-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
                         .fs-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; border-bottom: 1px solid #E2E8F0; padding-bottom: 10px; }
-                        .fs-tabs[hidden], .fs-tab-btn[hidden] { display: none !important; }
+                        .fs-tabs[hidden], .fs-tab-btn[hidden], #fs-pane-campaigns[hidden], #fs-pane-conduct[hidden] { display: none !important; }
                         .fs-tab-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px; border: 1px solid #E2E8F0; background: #fff; color: #334155; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
                         .fs-tab-btn.active { background: #1D4ED8; color: #fff; border-color: #1D4ED8; }
                         .fs-tab-btn svg { width: 16px; height: 16px; }
@@ -591,12 +591,18 @@
                     </section>
 
                     <!-- Tab 2: Campaigns & Progress Monitoring -->
-                    <section id="fs-pane-campaigns" hidden>
-                        <div class="fs-campaign-grid" id="fs-campaigns-list">
-                            <div class="empty-state">Loading survey campaigns...</div>
-                        </div>
+                    <section id="fs-pane-campaigns" style="margin-top: 20px; display: flex; flex-direction: column; gap: 18px;" hidden>
+                        <section class="data-panel" style="margin: 0;">
+                            <div class="panel-heading" style="margin-bottom: 14px;">
+                                <h2>Survey Campaigns &amp; Collector Assignments</h2>
+                                <span id="fs-campaigns-count" style="font-size: 12.5px; color: #64748B;">0 campaigns</span>
+                            </div>
+                            <div class="fs-campaign-grid" id="fs-campaigns-list" style="margin-bottom: 0;">
+                                <div class="empty-state">Loading survey campaigns...</div>
+                            </div>
+                        </section>
 
-                        <section class="data-panel">
+                        <section class="data-panel" style="margin: 0;">
                             <div class="panel-heading" style="margin-bottom: 12px;">
                                 <h2>Recent Field Survey Submissions</h2>
                                 <span id="fs-responses-count" style="font-size: 12.5px; color: #64748B;">0 records</span>
@@ -9549,6 +9555,7 @@
             setText('#fs-stat-households', String(summary.unique_households ?? 0));
             setText('#fs-stat-completion', `${summary.overall_completion_rate ?? 0}%`);
             setText('#fs-stat-gps', `${summary.gps_tagged_count ?? 0} / ${summary.consent_verified_count ?? 0}`);
+            setText('#fs-campaigns-count', `${campaigns.length} campaign${campaigns.length === 1 ? '' : 's'}`);
             setText('#fs-responses-count', `${responses.length} submission${responses.length === 1 ? '' : 's'}`);
 
             // Populate campaign selector in survey form

@@ -157,8 +157,8 @@ button {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 10px;
-    padding: 22px 16px 18px;
+    gap: 6px;
+    padding: 14px 14px 12px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -262,23 +262,23 @@ button {
 }
 
 .main-nav {
-    padding: 14px 12px;
+    padding: 8px 10px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
 }
 
 .nav-item {
-    height: 42px;
-    padding: 0 14px;
+    height: 35px;
+    padding: 0 12px;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     color: #CBD5E1;
     text-decoration: none;
     border: 1px solid transparent;
-    border-radius: 10px;
-    font-size: 13.5px;
+    border-radius: 9px;
+    font-size: 13px;
     font-weight: 500;
     transition: all .16s ease;
 }
@@ -333,11 +333,11 @@ button {
 
 .sidebar-footer {
     margin-top: auto;
-    padding: 12px 12px 18px;
+    padding: 8px 10px 10px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
 }
 
 .nav-item[hidden],
