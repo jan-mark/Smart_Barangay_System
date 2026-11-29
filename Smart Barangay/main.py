@@ -4569,7 +4569,6 @@ def send_released_document_email(document_id: int):
         return jsonify({"error": str(error)}), 502
 
 
-@app.get("/api/documents/<int:document_id>/pdf")
 # ============================================================================
 # AI-Assisted Smart Governance Pre-Approval & Data Quality Engine (#9)
 # ============================================================================
@@ -4812,6 +4811,7 @@ def ai_governance_quality():
         return jsonify({"error": str(error)}), 502
 
 
+@app.get("/api/documents/<int:document_id>/pdf")
 @app.get("/api/documents/<int:document_id>/certificate.pdf")
 @login_required
 def download_certificate(document_id: int):
