@@ -4163,11 +4163,18 @@ def _certificate_pdf(document: dict) -> bytes:
         author="Barangay Don Felipe Larrazabal, Ormoc City",
     )
 
-    letterhead_path = os.path.join(app.root_path, "public", "static", "barangay_letterhead.png")
+    _base_dir = os.path.dirname(os.path.abspath(__file__))
+    _letterhead_candidates = [
+        os.path.join(_base_dir, "templates", "barangay_letterhead.png"),
+        os.path.join(app.root_path, "templates", "barangay_letterhead.png"),
+        os.path.join(_base_dir, "public", "static", "barangay_letterhead.png"),
+        os.path.join(app.root_path, "public", "static", "barangay_letterhead.png"),
+    ]
+    letterhead_path = next((p for p in _letterhead_candidates if os.path.exists(p)), "")
 
     def _draw_official_letterhead(canvas, _doc):
         canvas.saveState()
-        if os.path.exists(letterhead_path):
+        if letterhead_path and os.path.exists(letterhead_path):
             canvas.drawImage(
                 letterhead_path,
                 0,
