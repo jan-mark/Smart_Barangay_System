@@ -3584,6 +3584,8 @@ def create_walkin_document():
         if document_type == "Business Clearance":
             if not business_name or not business_address:
                 return jsonify({"error": "Business name and business address are required for a Business Clearance"}), 400
+            if not purpose:
+                return jsonify({"error": "Nature of business / purpose is required for a Business Clearance"}), 400
         else:
             if not applicant_address:
                 return jsonify({"error": "Resident address is required"}), 400

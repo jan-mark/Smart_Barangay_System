@@ -1979,11 +1979,11 @@
                     <div class="walkin-grid-2">
                         <label class="walkin-field">
                             <span>Full Name <span class="req">*</span></span>
-                            <input type="text" name="resident_name" id="walkin-resident-name" required placeholder="e.g. Juan Dela Cruz">
+                            <input type="text" name="resident_name" id="walkin-resident-name" required placeholder="Enter full name">
                         </label>
                         <label class="walkin-field">
                             <span>Residential Address <span class="req">*</span></span>
-                            <input type="text" name="applicant_address" id="walkin-resident-address" required placeholder="e.g. Purok 2, Brgy. Don Felipe Larrazabal">
+                            <input type="text" name="applicant_address" id="walkin-resident-address" required placeholder="Enter residential address">
                         </label>
                     </div>
 
@@ -1994,7 +1994,7 @@
                         </label>
                         <label class="walkin-field">
                             <span>Age</span>
-                            <input type="number" name="applicant_age" id="walkin-resident-age" min="1" max="120" placeholder="Auto or enter age">
+                            <input type="number" name="applicant_age" id="walkin-resident-age" min="1" max="120" placeholder="Enter age">
                         </label>
                         <label class="walkin-field">
                             <span>Gender</span>
@@ -2022,11 +2022,11 @@
                         </label>
                         <label class="walkin-field">
                             <span>Place of Birth</span>
-                            <input type="text" name="applicant_place_of_birth" id="walkin-resident-pob" placeholder="e.g. Ormoc City">
+                            <input type="text" name="applicant_place_of_birth" id="walkin-resident-pob" placeholder="Enter place of birth">
                         </label>
                         <label class="walkin-field">
                             <span>Contact Number</span>
-                            <input type="text" name="applicant_contact" id="walkin-resident-contact" placeholder="e.g. 09171234567">
+                            <input type="text" name="applicant_contact" id="walkin-resident-contact" placeholder="Enter contact number">
                         </label>
                     </div>
                     <input type="hidden" name="resident_email" id="walkin-resident-email">
@@ -2045,48 +2045,47 @@
                                 <strong>Barangay Clearance</strong>
                                 <span class="walkin-doc-fee-tag">₱100.00</span>
                             </div>
-                            <small>Employment, ID, Police/NBI · Valid 6 months</small>
+                            <small>Valid 6 months</small>
                         </button>
                         <button type="button" class="walkin-doc-card" data-walkin-doc="Certificate of Residency">
                             <div class="walkin-doc-card-top">
                                 <strong>Certificate of Residency</strong>
                                 <span class="walkin-doc-fee-tag">₱100.00</span>
                             </div>
-                            <small>Proof of residency, bank, school · Valid 6 months</small>
+                            <small>Valid 6 months</small>
                         </button>
                         <button type="button" class="walkin-doc-card" data-walkin-doc="Certificate of Indigency">
                             <div class="walkin-doc-card-top">
                                 <strong>Certificate of Indigency</strong>
                                 <span class="walkin-doc-fee-tag free">FREE</span>
                             </div>
-                            <small>Medical, AICS, scholarship · Valid 6 months</small>
+                            <small>Valid 6 months</small>
                         </button>
                         <button type="button" class="walkin-doc-card" data-walkin-doc="Business Clearance">
                             <div class="walkin-doc-card-top">
                                 <strong>Business Clearance</strong>
                                 <span class="walkin-doc-fee-tag">₱500.00</span>
                             </div>
-                            <small>New business permit / renewal · Valid 1 year</small>
+                            <small>Valid 1 year</small>
                         </button>
                     </div>
 
-                    <!-- Business Clearance Extra Fields -->
+                    <!-- Business Clearance Only Fields -->
                     <div class="walkin-grid-2" id="walkin-business-fields" hidden>
                         <label class="walkin-field">
                             <span>Business Name <span class="req">*</span></span>
-                            <input type="text" name="business_name" id="walkin-business-name" placeholder="e.g. Larrazabal Grocery Store">
+                            <input type="text" name="business_name" id="walkin-business-name" placeholder="Enter business name">
                         </label>
                         <label class="walkin-field">
                             <span>Business Address / Location <span class="req">*</span></span>
-                            <input type="text" name="business_address" id="walkin-business-address" placeholder="e.g. Purok 2, Brgy. Don Felipe Larrazabal">
+                            <input type="text" name="business_address" id="walkin-business-address" placeholder="Enter business address">
                         </label>
                     </div>
 
                     <label class="walkin-field">
                         <span id="walkin-purpose-label">Purpose <span class="req">*</span></span>
-                        <input type="text" name="purpose" id="walkin-purpose" required placeholder="e.g. Local Employment, Police Clearance, Government ID">
+                        <input type="text" name="purpose" id="walkin-purpose" required placeholder="Enter purpose">
                     </label>
-                    <div class="walkin-purpose-chips" id="walkin-purpose-chips"></div>
                 </div>
 
                 <!-- Section 3: Walk-In Over-the-Counter Payment -->
@@ -5084,7 +5083,7 @@
             setVal('#walkin-resident-age', ageVal || '');
             setVal('#walkin-resident-gender', normalizeWalkInGender(res.gender));
             setVal('#walkin-resident-civil', normalizeWalkInCivilStatus(res.marital_status));
-            setVal('#walkin-resident-pob', res.place_of_birth || 'Ormoc City');
+            setVal('#walkin-resident-pob', res.place_of_birth || '');
             setVal('#walkin-resident-contact', res.phone || '');
             setVal('#walkin-resident-email', res.email || '');
 
@@ -5110,6 +5109,7 @@
             });
             if (!keepSearch && walkinSearchInput) walkinSearchInput.value = '';
             if (!keepSearch && walkinSearchClearBtn) walkinSearchClearBtn.hidden = true;
+            if (walkinMatchedText) walkinMatchedText.textContent = '';
             if (walkinMatchedBanner) walkinMatchedBanner.hidden = true;
         };
 
@@ -5186,26 +5186,28 @@
             const bizAddr = document.querySelector('#walkin-business-address');
             const resAddr = document.querySelector('#walkin-resident-address');
             if (bizFields) bizFields.hidden = !isBiz;
-            if (bizName) bizName.required = isBiz;
-            if (bizAddr) bizAddr.required = isBiz;
+            if (bizName) {
+                bizName.required = isBiz;
+                if (!isBiz) bizName.value = '';
+            }
+            if (bizAddr) {
+                bizAddr.required = isBiz;
+                if (!isBiz) bizAddr.value = '';
+            }
             if (resAddr) resAddr.required = !isBiz;
 
             const purposeLabel = document.querySelector('#walkin-purpose-label');
             const purposeInput = document.querySelector('#walkin-purpose');
             if (purposeLabel) {
                 purposeLabel.innerHTML = isBiz
-                    ? 'Nature of Business / Purpose'
+                    ? 'Nature of Business / Purpose <span class="req">*</span>'
                     : 'Purpose <span class="req">*</span>';
             }
             if (purposeInput) {
-                purposeInput.required = !isBiz;
-                purposeInput.placeholder = config.purposePlaceholder || 'Reason for the document request';
-            }
-
-            const chipsWrap = document.querySelector('#walkin-purpose-chips');
-            if (chipsWrap) {
-                const suggestions = (config.purposes || []).slice(0, 5);
-                chipsWrap.innerHTML = suggestions.map((p) => `<button type="button" class="walkin-purpose-chip" data-walkin-purpose="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('');
+                purposeInput.required = true;
+                purposeInput.placeholder = isBiz
+                    ? 'Enter nature of business / purpose'
+                    : 'Enter purpose';
             }
         };
 
@@ -5280,16 +5282,6 @@
             const card = event.target.closest('[data-walkin-doc]');
             if (!card) return;
             selectWalkInDocType(card.dataset.walkinDoc);
-        });
-
-        document.querySelector('#walkin-purpose-chips')?.addEventListener('click', (event) => {
-            const chip = event.target.closest('[data-walkin-purpose]');
-            if (!chip) return;
-            const purposeInput = document.querySelector('#walkin-purpose');
-            if (purposeInput) {
-                purposeInput.value = chip.dataset.walkinPurpose;
-                purposeInput.focus();
-            }
         });
 
         document.querySelector('#walkin-another-btn')?.addEventListener('click', () => {
