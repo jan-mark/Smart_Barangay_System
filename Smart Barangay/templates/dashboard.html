@@ -694,7 +694,10 @@
                         </div>
                     </section>
                     <div class="filter-tabs concern-filter-bar" data-filter-target="concerns">
-                        <button class="current concern-all-pill" data-filter="all" type="button" id="concerns-all-btn">All (<span id="concerns-total-count">0</span>)</button>
+                        <div class="concern-tab-group">
+                            <button class="current concern-tab-pill" data-filter="pending" type="button" id="concerns-pending-btn">Pending (<span id="concerns-total-count">0</span>)</button>
+                            <button class="concern-tab-pill is-reviewed-tab" data-filter="reviewed" type="button" id="concerns-reviewed-btn">Reviewed (<span id="concerns-reviewed-count">0</span>)</button>
+                        </div>
                         <div class="concern-date-filters">
                             <select id="concerns-month-filter" class="concern-mini-select" aria-label="Filter concerns by month">
                                 <option value="all">All Months</option>
@@ -2537,7 +2540,9 @@
                 <div class="concern-view-desc" id="concern-view-description"></div>
             </div>
             <div class="concern-view-footer">
+                <span class="concern-reviewed-badge" id="concern-view-reviewed-badge" hidden style="margin-right: auto;">✓ Reviewed</span>
                 <button type="button" class="outline-button concern-view-close" style="height: 36px;">Close</button>
+                <button type="button" class="concern-reviewed-btn" id="concern-mark-reviewed-btn" hidden><i data-lucide="check-circle-2"></i> <span>Mark as Reviewed</span></button>
             </div>
         </div>
     </div>
@@ -3159,8 +3164,7 @@
             setDashboardValue('dashboard-households', summary.households);
             setDashboardValue('dashboard-documents', summary.documents_issued);
             setDashboardValue('dashboard-concerns', summary.open_concerns);
-            const totalConcernsCount = Object.values(summary.concern_statuses || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
-            updateSidebarConcernsCount(totalConcernsCount || summary.open_concerns || 0);
+            updateSidebarConcernsCount(summary.open_concerns || 0);
             renderRegistrationChart(summary.registrations, options.registrationState || 'ready');
 
             // Age Demographics — Horizontal (Sideways) Bar Graph
@@ -3616,9 +3620,16 @@
             const walkinBadgeHtml = isWalkIn ? '<span class="doc-walkin-badge">Walk-In</span>' : '';
             return `<div class="record-row doc-record-row" data-doc-id="${escapeHtml(record.id)}"><div class="doc-resident-cell"><strong>${escapeHtml(record.resident_name)}</strong>${walkinBadgeHtml}</div><span class="doc-type-cell">${escapeHtml(record.document_type)}</span><time class="doc-date-cell">${escapeHtml(smartBarangayTime.formatDate(record.date_requested))}</time><div class="doc-status-cell"><em class="status ${statusClass}">${escapeHtml(statusLabel)}</em></div><div class="doc-by-cell">${processedHtml}</div><div class="doc-row-actions">${actions}</div></div>`;
         };
+        const isConcernReviewed = (record) => ['resolved', 'reviewed', 'closed', 'archived'].includes(String(record?.status || '').trim().toLowerCase());
         const concernViewModal = document.querySelector('#concern-view-modal');
+        const concernMarkReviewedBtn = document.querySelector('#concern-mark-reviewed-btn');
+        const concernViewReviewedBadge = document.querySelector('#concern-view-reviewed-badge');
+        let activeViewingConcern = null;
+
         const openConcernDetailModal = (record) => {
             if (!record || !concernViewModal) return;
+            activeViewingConcern = record;
+            const reviewed = isConcernReviewed(record);
             const titleEl = document.querySelector('#concern-view-title');
             const metaEl = document.querySelector('#concern-view-meta');
             const descEl = document.querySelector('#concern-view-description');
@@ -3656,9 +3667,50 @@
                     photoWrap.innerHTML = '';
                 }
             }
+            if (concernViewReviewedBadge) {
+                concernViewReviewedBadge.hidden = !reviewed;
+            }
+            if (concernMarkReviewedBtn) {
+                concernMarkReviewedBtn.hidden = reviewed || !canManageRecords();
+                concernMarkReviewedBtn.disabled = false;
+                const spanEl = concernMarkReviewedBtn.querySelector('span');
+                if (spanEl) spanEl.textContent = 'Mark as Reviewed';
+            }
             concernViewModal.hidden = false;
             lucide.createIcons();
         };
+        concernMarkReviewedBtn?.addEventListener('click', async () => {
+            if (!activeViewingConcern?.id) return;
+            const spanEl = concernMarkReviewedBtn.querySelector('span');
+            concernMarkReviewedBtn.disabled = true;
+            if (spanEl) spanEl.textContent = 'Saving...';
+            try {
+                const resp = await fetch(`/api/concerns/${encodeURIComponent(activeViewingConcern.id)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: 'Resolved' })
+                });
+                const res = await resp.json();
+                if (!resp.ok) throw new Error(res.error || 'Could not mark concern as reviewed');
+                const updated = res.data || { ...activeViewingConcern, status: 'Resolved' };
+                if (Array.isArray(pageData.Concerns)) {
+                    const idx = pageData.Concerns.findIndex((c) => String(c.id) === String(activeViewingConcern.id));
+                    if (idx >= 0) pageData.Concerns[idx] = { ...pageData.Concerns[idx], ...updated, status: 'Resolved' };
+                }
+                concernViewModal.hidden = true;
+                activeViewingConcern = null;
+                renderFilteredConcerns();
+                if (typeof loadDashboard === 'function') loadDashboard();
+                if (typeof loadOfficialDashboard === 'function') loadOfficialDashboard();
+                if (typeof loadNotifications === 'function') loadNotifications();
+                showToast('Concern marked as Reviewed');
+            } catch (err) {
+                showToast(err.message || 'Could not mark concern as reviewed');
+            } finally {
+                concernMarkReviewedBtn.disabled = false;
+                if (spanEl) spanEl.textContent = 'Mark as Reviewed';
+            }
+        });
         document.querySelectorAll('.concern-view-close').forEach((btn) => {
             btn.addEventListener('click', () => { if (concernViewModal) concernViewModal.hidden = true; });
         });
@@ -3702,8 +3754,9 @@
             const dateStr = record.submitted_at ? smartBarangayTime.formatDate(record.submitted_at) : '';
             const photoUrl = String(record.photo_url || record.image_url || '').trim();
             const photoBadge = photoUrl ? `<span style="background:#EFF6FF;color:#1D4ED8;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;">📷 Photo attached</span>` : '';
+            const reviewedBadge = isConcernReviewed(record) ? `<span class="concern-reviewed-badge">✓ Reviewed</span>` : '';
             const thumbHtml = photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="Concern photo" style="width:46px;height:46px;object-fit:cover;border-radius:8px;border:1px solid #E2E8F0;flex-shrink:0;">` : '';
-            const metaHtml = `<span class="concern-meta-author">${escapeHtml(author)}</span>${dateStr ? `<span class="concern-meta-date">${escapeHtml(dateStr)}</span>` : ''}${photoBadge}`;
+            const metaHtml = `<span class="concern-meta-author">${escapeHtml(author)}</span>${dateStr ? `<span class="concern-meta-date">${escapeHtml(dateStr)}</span>` : ''}${reviewedBadge}${photoBadge}`;
             return `<article class="concern-row concern-title-card ${accent}" role="button" tabindex="0" data-concern-id="${escapeHtml(record.id)}">${thumbHtml}<div class="concern-card-copy"><h3 class="concern-title-only">${escapeHtml(record.title || 'Untitled Concern')}</h3><div class="concern-card-meta">${metaHtml}</div></div><i data-lucide="chevron-right" class="concern-title-chevron"></i></article>`;
         };
         const getConcernDateParts = (record) => {
@@ -3738,7 +3791,9 @@
             const records = pageData.Concerns || [];
             const monthVal = document.querySelector('#concerns-month-filter')?.value || 'all';
             const yearVal = document.querySelector('#concerns-year-filter')?.value || 'all';
-            const visible = records.filter((rec) => {
+            const activeFilter = document.querySelector('.filter-tabs[data-filter-target="concerns"] button.current')?.dataset?.filter || 'pending';
+
+            const dateFiltered = records.filter((rec) => {
                 if (monthVal === 'all' && yearVal === 'all') return true;
                 const parts = getConcernDateParts(rec);
                 if (!parts) return false;
@@ -3746,13 +3801,26 @@
                 if (yearVal !== 'all' && parts.year !== Number(yearVal)) return false;
                 return true;
             });
+
+            const pendingList = dateFiltered.filter((rec) => !isConcernReviewed(rec));
+            const reviewedList = dateFiltered.filter((rec) => isConcernReviewed(rec));
+            const totalPendingAll = records.filter((rec) => !isConcernReviewed(rec)).length;
+
+            updateSidebarConcernsCount(totalPendingAll);
             const countEl = document.querySelector('#concerns-total-count');
-            if (countEl) countEl.textContent = String(visible.length);
+            if (countEl) countEl.textContent = String(pendingList.length);
+            const revCountEl = document.querySelector('#concerns-reviewed-count');
+            if (revCountEl) revCountEl.textContent = String(reviewedList.length);
+
+            const visible = activeFilter === 'reviewed' ? reviewedList : pendingList;
             const listEl = document.querySelector('#concerns-list');
             if (listEl) {
+                const emptyText = activeFilter === 'reviewed'
+                    ? 'No reviewed concerns yet.'
+                    : 'All caught up! No pending concerns.';
                 listEl.innerHTML = visible.length
                     ? visible.map((rec, i) => renderConcernRecord(rec, i)).join('')
-                    : '<div class="empty-state" style="grid-column: 1 / -1;">No concerns found for the selected month/year.</div>';
+                    : `<div class="empty-state" style="grid-column: 1 / -1;">${emptyText}</div>`;
             }
             lucide.createIcons();
         };
@@ -3780,7 +3848,7 @@
                 lucide.createIcons();
             }
             if (section === 'Concerns') {
-                updateSidebarConcernsCount(records.length);
+                updateSidebarConcernsCount(records.filter((r) => !isConcernReviewed(r)).length);
                 populateConcernYearOptions(records);
                 renderFilteredConcerns();
             }
@@ -3797,10 +3865,6 @@
                 lucide.createIcons();
             }
             if (section === 'Concerns') {
-                const mSel = document.querySelector('#concerns-month-filter');
-                const ySel = document.querySelector('#concerns-year-filter');
-                if (mSel) mSel.value = 'all';
-                if (ySel) ySel.value = 'all';
                 renderFilteredConcerns();
             }
         })));
@@ -9373,6 +9437,7 @@
                 const ySel = document.querySelector('#concerns-year-filter');
                 if (mSel) mSel.value = 'all';
                 if (ySel) ySel.value = 'all';
+                document.querySelector('#concerns-pending-btn')?.click();
                 renderFilteredConcerns();
                 const card = document.querySelector(`.concern-row[data-concern-id="${CSS.escape(String(item.recordId))}"]`);
                 highlightElementTemporarily(card);
@@ -9436,7 +9501,7 @@
 
                 const docs = allowDoc ? ((docRes && docRes.ok) ? ((await docRes.json()).data || []) : (pageData.Documents || [])) : [];
                 const concerns = allowCon ? ((conRes && conRes.ok) ? ((await conRes.json()).data || []) : (pageData.Concerns || [])) : [];
-                if (allowCon) updateSidebarConcernsCount(concerns.length);
+                if (allowCon) updateSidebarConcernsCount(concerns.filter((c) => !isConcernReviewed(c)).length);
                 const wxAlerts = allowWx ? ((wxRes && wxRes.ok) ? ((await wxRes.json()).data || []) : (pageData['Weather & Alerts'] || [])) : [];
                 const secAlerts = (secRes && secRes.ok) ? ((await secRes.json()).data || []) : [];
                 const sysAlerts = (sysRes && sysRes.ok) ? ((await sysRes.json()).data || []) : [];
