@@ -9203,7 +9203,7 @@
         };
         const saveReadNotifKeys = (setObj) => {
             try {
-                localStorage.setItem(NOTIF_READ_STORAGE_KEY, JSON.stringify(Array.from(setObj).slice(-400)));
+                localStorage.setItem(NOTIF_READ_STORAGE_KEY, JSON.stringify(Array.from(setObj).slice(-1000)));
             } catch {}
         };
 
@@ -9247,14 +9247,14 @@
                 });
             }
 
-            const totalCount = cachedNotifications.length;
+            const unreadNotifications = cachedNotifications.filter((n) => !readNotifKeys.has(n.key));
+            const unreadTotal = unreadNotifications.length;
             const counts = {
-                all: totalCount,
-                document: cachedNotifications.filter((n) => n.type === 'document').length,
-                concern: cachedNotifications.filter((n) => n.type === 'concern').length,
-                weather: cachedNotifications.filter((n) => n.type === 'weather').length
+                all: unreadTotal,
+                document: unreadNotifications.filter((n) => n.type === 'document').length,
+                concern: unreadNotifications.filter((n) => n.type === 'concern').length,
+                weather: unreadNotifications.filter((n) => n.type === 'weather').length
             };
-            const unreadTotal = cachedNotifications.filter((n) => !readNotifKeys.has(n.key)).length;
 
             ['all', 'document', 'concern', 'weather'].forEach((k) => {
                 const el = document.querySelector(`#notif-tab-count-${k}`);
@@ -9275,17 +9275,17 @@
             }
 
             const visibleItems = activeNotifFilter === 'all'
-                ? cachedNotifications
-                : cachedNotifications.filter((n) => n.type === activeNotifFilter);
+                ? unreadNotifications
+                : unreadNotifications.filter((n) => n.type === activeNotifFilter);
 
             if (!visibleItems.length) {
                 const emptyLabel = activeNotifFilter === 'document'
-                    ? 'No pending document request notifications.'
+                    ? 'No unread document request notifications.'
                     : (activeNotifFilter === 'concern'
-                        ? 'No active community concern notifications.'
+                        ? 'No unread community concern notifications.'
                         : (activeNotifFilter === 'weather'
-                            ? 'No active weather alert notifications.'
-                            : 'All caught up! No new notifications.'));
+                            ? 'No unread weather alert notifications.'
+                            : 'All caught up! No unread notifications.'));
                 notificationList.innerHTML = `<div class="notif-empty-state"><i data-lucide="bell-off"></i><span>${emptyLabel}</span></div>`;
                 lucide.createIcons();
                 return;
@@ -9302,22 +9302,21 @@
 
             notificationList.innerHTML = visibleItems.map((item) => {
                 const meta = typeMeta[item.type] || typeMeta.document;
-                const isUnread = !readNotifKeys.has(item.key);
                 return `
-                    <div class="notif-item ${isUnread ? 'is-unread' : 'is-read'}" role="button" tabindex="0" data-notif-key="${escapeHtml(item.key)}">
+                    <div class="notif-item is-unread" role="button" tabindex="0" data-notif-key="${escapeHtml(item.key)}">
                         <span class="notif-item-icon ${meta.tone}"><i data-lucide="${meta.icon}"></i></span>
                         <div class="notif-item-body">
                             <div class="notif-item-top">
                                 <span class="notif-cat-pill ${meta.tone}">${meta.label}</span>
                                 <span class="notif-status-pill ${escapeHtml(item.statusTone || 'neutral')}">${escapeHtml(item.statusLabel)}</span>
-                                ${isUnread ? '<span class="notif-unread-dot" title="Unread"></span>' : ''}
+                                <span class="notif-unread-dot" title="Unread"></span>
                             </div>
                             <strong class="notif-item-title">${escapeHtml(item.title)}</strong>
                             <p class="notif-item-sub">${escapeHtml(item.subtitle)}</p>
                             <small class="notif-item-time">${escapeHtml(item.timeLabel)}</small>
                         </div>
-                        <button type="button" class="notif-item-read-btn ${isUnread ? '' : 'is-done'}" data-mark-read-key="${escapeHtml(item.key)}" title="${isUnread ? 'Mark as read' : 'Mark as unread'}" aria-label="${isUnread ? 'Mark as read' : 'Mark as unread'}">
-                            <i data-lucide="${isUnread ? 'check' : 'check-check'}"></i>
+                        <button type="button" class="notif-item-read-btn" data-mark-read-key="${escapeHtml(item.key)}" title="Mark as read" aria-label="Mark as read">
+                            <i data-lucide="check"></i>
                         </button>
                     </div>
                 `;
@@ -9386,6 +9385,23 @@
                 if (typeof openWxDetailsModal === 'function') {
                     openWxDetailsModal(item.raw || null);
                 }
+                return;
+            }
+
+            if (item.type === 'survey') {
+                document.querySelector('.nav-item[data-section="Field Surveys"]')?.click();
+                return;
+            }
+
+            if (item.type === 'security') {
+                document.querySelector('.nav-item[data-section="Settings"]')?.click();
+                document.querySelector('[data-settings-tab="security"]')?.click();
+                document.querySelector('[data-tab="sec-audit"]')?.click();
+                return;
+            }
+
+            if (item.type === 'system') {
+                document.querySelector('.nav-item[data-section="Settings"]')?.click();
             }
         };
 
@@ -9592,11 +9608,7 @@
             if (markBtn) {
                 event.stopPropagation();
                 const key = markBtn.dataset.markReadKey;
-                if (readNotifKeys.has(key)) {
-                    readNotifKeys.delete(key);
-                } else {
-                    readNotifKeys.add(key);
-                }
+                readNotifKeys.add(key);
                 saveReadNotifKeys(readNotifKeys);
                 renderNotificationsPopover();
                 return;
