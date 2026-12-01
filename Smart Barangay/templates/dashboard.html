@@ -1066,7 +1066,8 @@
                                                     <input name="province" value="Leyte" placeholder="e.g., Leyte" required>
                                                 </label>
                                                 <label>Punong Barangay
-                                                    <input name="punong_barangay" value="Hon. Nenito S. Anonat" placeholder="e.g., Hon. Juan Dela Cruz" required>
+                                                    <input name="punong_barangay" value="" placeholder="e.g., Hon. Juan Dela Cruz" required>
+                                                    <small style="display:block;margin-top:4px;color:#64748B;font-size:11.5px;font-weight:400;">Automatically used as the Punong Barangay signatory on all generated PDF certificates, reports, and official emails.</small>
                                                 </label>
                                                 <label>Contact Number
                                                     <input name="contact_number" value="0917 123 4567" placeholder="e.g., 09XX XXX XXXX">
@@ -2330,7 +2331,7 @@
                 <button class="primary-button status-close-btn" type="button" style="background: #059669;">Done</button>
             </div>
         </div>
-    </div><div id="concern-status-panel"><div id="concern-details-box" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 12.5px; display: grid; gap: 6px;"></div><div class="form-row"><label>Concern Status<select name="status"><option>Pending</option><option>Open</option><option>In Progress</option><option>Escalated</option><option>Resolved</option></select></label><label>5. Assign Personnel<select name="assigned_to" id="concern-assigned-select"><option value="">Unassigned</option><option value="HON. NENITO S. ANONAT (Punong Barangay)">HON. NENITO S. ANONAT (Punong Barangay)</option></select></label></div><label>2. Official Feedback (Reply to Resident)<textarea name="official_feedback" rows="2" placeholder="Write official response or update for the resident..."></textarea></label><div style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 12px; margin-bottom: 4px;"><div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;"><span style="font-size: 12px; font-weight: 700; color: #1E40AF;">3. Appointment Scheduling (Optional Meeting / Inspection)</span><span id="concern-appt-badge" style="font-size: 11px;"></span></div><div class="form-row"><label style="margin-bottom: 0;">Proposed Date<input type="date" name="appointment_date"></label><label style="margin-bottom: 0;">Proposed Time<input type="time" name="appointment_time"></label></div><label style="margin-top: 8px; margin-bottom: 0;">Meeting Location / Notes<input type="text" name="appointment_notes" placeholder="e.g. Barangay Hall Mediation Room or On-site Purok Inspection"></label><div id="concern-reschedule-alert" style="display: none; margin-top: 8px; padding: 8px 10px; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 6px; font-size: 12px; color: #92400E;"></div></div><label>6. Resolution Remarks (Action Taken)<textarea name="resolution_remarks" rows="2" placeholder="Record the official action taken or resolution summary..."></textarea></label><div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;"><button class="outline-button status-close-btn" type="button">Cancel</button><button class="primary-button" type="submit">Save Concern Updates</button></div></div></form></div></div>
+    </div><div id="concern-status-panel"><div id="concern-details-box" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 12.5px; display: grid; gap: 6px;"></div><div class="form-row"><label>Concern Status<select name="status"><option>Pending</option><option>Open</option><option>In Progress</option><option>Escalated</option><option>Resolved</option></select></label><label>5. Assign Personnel<select name="assigned_to" id="concern-assigned-select"><option value="">Unassigned</option></select></label></div><label>2. Official Feedback (Reply to Resident)<textarea name="official_feedback" rows="2" placeholder="Write official response or update for the resident..."></textarea></label><div style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; padding: 12px; margin-bottom: 4px;"><div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;"><span style="font-size: 12px; font-weight: 700; color: #1E40AF;">3. Appointment Scheduling (Optional Meeting / Inspection)</span><span id="concern-appt-badge" style="font-size: 11px;"></span></div><div class="form-row"><label style="margin-bottom: 0;">Proposed Date<input type="date" name="appointment_date"></label><label style="margin-bottom: 0;">Proposed Time<input type="time" name="appointment_time"></label></div><label style="margin-top: 8px; margin-bottom: 0;">Meeting Location / Notes<input type="text" name="appointment_notes" placeholder="e.g. Barangay Hall Mediation Room or On-site Purok Inspection"></label><div id="concern-reschedule-alert" style="display: none; margin-top: 8px; padding: 8px 10px; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 6px; font-size: 12px; color: #92400E;"></div></div><label>6. Resolution Remarks (Action Taken)<textarea name="resolution_remarks" rows="2" placeholder="Record the official action taken or resolution summary..."></textarea></label><div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;"><button class="outline-button status-close-btn" type="button">Cancel</button><button class="primary-button" type="submit">Save Concern Updates</button></div></div></form></div></div>
     <!-- Report Generator Modal 1: Resident Registration Report -->
     <div class="modal" id="rpt-modal-residents" hidden>
         <div class="modal-card rpt-modal-card">
@@ -3020,11 +3021,17 @@
             const assignSelect = document.querySelector('#concern-assigned-select');
             if (assignSelect) {
                 const prevVal = assignSelect.value;
+                const cfgBrgy = (() => { try { return JSON.parse(localStorage.getItem('smartbarangay_settings_v1') || '{}'); } catch { return {}; } })();
+                const captainName = String(window.__activePunongBarangay || cfgBrgy.punong_barangay || '').trim();
+                const hasCaptainInList = captainName && activeOfficials.some((o) => String(o.full_name || '').trim().toLowerCase() === captainName.toLowerCase());
+                const captainOpt = captainName && !hasCaptainInList
+                    ? `<option value="${escapeHtml(`${captainName} (Punong Barangay)`)}">${escapeHtml(`${captainName} (Punong Barangay)`)}</option>`
+                    : '';
                 const dynamicOptions = activeOfficials.map((official) => {
                     const label = `${official.full_name || 'Official'}${official.position ? ` (${official.position})` : ''}`;
                     return `<option value="${escapeHtml(label)}">${escapeHtml(label)}</option>`;
                 }).join('');
-                assignSelect.innerHTML = `<option value="">Unassigned</option><option value="HON. NENITO S. ANONAT (Punong Barangay)">HON. NENITO S. ANONAT (Punong Barangay)</option>${dynamicOptions}`;
+                assignSelect.innerHTML = `<option value="">Unassigned</option>${captainOpt}${dynamicOptions}`;
                 if (prevVal) assignSelect.value = prevVal;
             }
         };
@@ -4762,11 +4769,17 @@
                         const enteredFee = feeInput && feeInput.value.trim() !== '' ? Number(feeInput.value.trim()) : Number(initialFee || 50);
                         const txRef = docRecord.tx_ref || `TXN-SB-${new Date().getFullYear()}-${String(docRecord.id || 1).padStart(4, '0')}`;
                         const docType = docRecord.document_type || 'Barangay Certificate';
+                        const cfgBrgy = (() => { try { return JSON.parse(localStorage.getItem('smartbarangay_settings_v1') || '{}'); } catch { return {}; } })();
+                        const brgyName = cfgBrgy.barangay_name || 'Barangay Don Felipe Larrazabal';
+                        const brgyMuni = cfgBrgy.municipality || 'Ormoc City';
+                        const brgyProv = cfgBrgy.province || 'Leyte';
+                        const captainDisplay = String(window.__activePunongBarangay || cfgBrgy.punong_barangay || 'Punong Barangay').trim();
+                        const verifierDisplay = String((currentUserData && currentUserData.full_name) || captainDisplay).trim();
                         const subj = `[SmartBarangay] Payment Instructions for ${requesterName} — ${docType} (${txRef})`;
                         const bodyText = [
                             `Dear ${requesterName},`,
                             ``,
-                            `Your document request for ${docType} has passed initial verification by HON. NENITO S. ANONAT.`,
+                            `Your document request for ${docType} has passed initial verification by ${verifierDisplay}.`,
                             ``,
                             `PAYMENT DETAILS & INSTRUCTIONS:`,
                             `• Applicant / Resident Name: ${requesterName}`,
@@ -4774,16 +4787,16 @@
                             `• Document Requested: ${docType}`,
                             `• Required Fee Amount: PHP ${enteredFee.toFixed(2)}`,
                             `• Accepted Payment Methods:`,
-                            `   1. GCash: 0917-123-4567 (Brgy. Don Felipe Larrazabal Treasury)`,
-                            `   2. Maya: 0918-765-4321 (Brgy. Don Felipe Larrazabal)`,
+                            `   1. GCash: 0917-123-4567 (${brgyName} Treasury)`,
+                            `   2. Maya: 0918-765-4321 (${brgyName})`,
                             `   3. Over-the-Counter: Barangay Hall Treasurer's Office`,
                             ``,
                             `NEXT STEP:`,
                             `Once payment is completed, please open the SmartBarangay Mobile App and upload your payment receipt / proof of payment referencing ${txRef}.`,
                             ``,
                             `Thank you,`,
-                            `Office of the Punong Barangay — Hon. Nenito S. Anonat`,
-                            `Barangay Don Felipe Larrazabal, Ormoc City, Leyte`
+                            `Office of the Punong Barangay — ${captainDisplay}`,
+                            `${brgyName}, ${brgyMuni}, ${brgyProv}`
                         ].join('\n');
                         const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(targetEmail)}&su=${encodeURIComponent(subj)}&body=${encodeURIComponent(bodyText)}`;
                         window.open(gmailUrl, '_blank', 'noopener');
@@ -6348,28 +6361,43 @@
                 longitude: fd.get('longitude')
             };
             saveSettingsStore(brgyPayload);
+            if (brgyPayload.punong_barangay) {
+                window.__activePunongBarangay = String(brgyPayload.punong_barangay).trim();
+            }
             try {
                 const resp = await fetch('/api/settings/barangay', {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(brgyPayload)
                 });
-                const subEl = document.querySelector('#dashboard-subtitle');
-                if (subEl && brgyPayload.barangay_name) {
-                    subEl.textContent = `${brgyPayload.barangay_name} · ${brgyPayload.municipality || ''}, ${brgyPayload.province || ''}`;
+                const resJson = resp.ok ? await resp.json().catch(() => null) : null;
+                const savedCfg = resJson?.data || brgyPayload;
+                saveSettingsStore(savedCfg);
+                if (savedCfg.punong_barangay) {
+                    window.__activePunongBarangay = String(savedCfg.punong_barangay).trim();
                 }
-                showToast(resp.ok ? 'Barangay profile saved to database!' : 'Saved locally (database sync pending)');
+                const subEl = document.querySelector('#dashboard-subtitle');
+                if (subEl && savedCfg.barangay_name) {
+                    subEl.textContent = `${savedCfg.barangay_name} · ${savedCfg.municipality || ''}, ${savedCfg.province || ''}`;
+                }
+                if (typeof renderOfficials === 'function') renderOfficials();
+                showToast(resp.ok ? 'Barangay profile saved! PDFs and reports will now use these details.' : 'Saved locally (database sync pending)');
             } catch {
+                if (typeof renderOfficials === 'function') renderOfficials();
                 showToast('General settings saved locally');
             }
         });
 
         // Load generalized barangay settings from backend database
-        fetch('/api/settings/barangay')
+        fetch(`/api/settings/barangay?_t=${Date.now()}`, { cache: 'no-store' })
             .then((r) => r.ok ? r.json() : null)
             .then((res) => {
                 const cfg = res?.data;
                 if (!cfg) return;
+                saveSettingsStore(cfg);
+                if (cfg.punong_barangay) {
+                    window.__activePunongBarangay = String(cfg.punong_barangay).trim();
+                }
                 const genForm = document.querySelector('#settings-general-form');
                 if (genForm) {
                     ['barangay_name', 'municipality', 'province', 'punong_barangay', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
@@ -6380,6 +6408,7 @@
                 if (subEl && cfg.barangay_name) {
                     subEl.textContent = `${cfg.barangay_name} · ${cfg.municipality || ''}, ${cfg.province || ''}`;
                 }
+                if (typeof renderOfficials === 'function') renderOfficials();
             })
             .catch(() => {});
 

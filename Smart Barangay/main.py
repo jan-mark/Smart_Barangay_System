@@ -1056,6 +1056,16 @@ def update_profile():
         session["user"].update({key: value for key, value in updates.items() if key != "avatar_url" or value})
         if "avatar_url" in updates:
             session["user"]["avatar_url"] = updates["avatar_url"]
+        eff_pos = str(updates.get("position") or session["user"].get("position") or "").strip().lower()
+        if full_name and any(k in eff_pos for k in ("punong barangay", "barangay captain", "brgy. captain", "brgy captain")):
+            try:
+                brgy_cur = get_barangay_settings()
+                if str(brgy_cur.get("punong_barangay") or "").strip() != full_name:
+                    brgy_cur["punong_barangay"] = full_name
+                    brgy_cur["updated_at"] = manila_now().isoformat()
+                    _save_barangay_settings_store(brgy_cur)
+            except Exception:
+                pass
         return jsonify({"data": profile})
     except RepositoryConfigurationError as error:
         return jsonify({"error": str(error), "configured": False}), 503
@@ -1465,9 +1475,9 @@ def _build_report_pdf(
     usable_w = page_size[0] - (margin * 2)
 
     brgy_cfg = get_barangay_settings()
-    brgy_name_val = str(brgy_cfg.get("barangay_name") or "Barangay Don Felipe Larrazabal")
-    brgy_muni_val = str(brgy_cfg.get("municipality") or "Ormoc City")
-    brgy_captain_val = str(brgy_cfg.get("punong_barangay") or "Hon. Nenito S. Anonat").upper()
+    brgy_name_val = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+    brgy_muni_val = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+    brgy_captain_val = _resolve_punong_barangay(brgy_cfg).upper()
 
     buf = io.BytesIO()
     pdf = SimpleDocTemplate(
@@ -2078,36 +2088,121 @@ DEFAULT_BARANGAY_SETTINGS = {
     "longitude": 124.6075,
 }
 _BRGY_SETTINGS_META_KEY = "barangay_settings_v1"
+_BRGY_SETTINGS_CLOUD_FILE = "barangay_settings.json"
+
+
+def _find_active_punong_barangay_official() -> str:
+    """Look up an active official whose position is Punong Barangay / Barangay Captain."""
+    try:
+        for off in supabase_repository.list_officials() or []:
+            status = str(off.get("status") or "Active").strip().lower()
+            if status in ("archived", "inactive", "suspended"):
+                continue
+            pos = str(off.get("position") or "").strip().lower()
+            name = str(off.get("full_name") or "").strip()
+            if name and any(k in pos for k in ("punong barangay", "barangay captain", "brgy. captain", "brgy captain")):
+                return name
+    except Exception:
+        pass
+    return ""
+
+
+def _save_barangay_settings_store(updated: dict) -> bool:
+    """Persist barangay profile settings to Supabase Cloud Storage, SQLite meta, and optional SQL table."""
+    cloud_saved = False
+    try:
+        cloud_saved = bool(supabase_repository.save_cloud_json(_BRGY_SETTINGS_CLOUD_FILE, updated))
+    except Exception:
+        cloud_saved = False
+    try:
+        supabase_repository.offline_store.set_meta(_BRGY_SETTINGS_META_KEY, json.dumps(updated))
+    except Exception:
+        pass
+    try:
+        client = supabase_repository._require_server()
+        client.table("barangay_settings").upsert({"id": 1, **updated}).execute()
+    except Exception:
+        pass
+    return cloud_saved
 
 
 def get_barangay_settings() -> dict:
     cfg = dict(DEFAULT_BARANGAY_SETTINGS)
+    has_saved_punong = False
+
+    # 1. Primary cloud-persistent config (works reliably on Vercel serverless)
     try:
-        rows = supabase_repository.list_table("barangay_settings", "updated_at") or []
-        if rows:
+        cloud_saved = supabase_repository.load_cloud_json(_BRGY_SETTINGS_CLOUD_FILE)
+        if isinstance(cloud_saved, dict) and cloud_saved:
             for k in DEFAULT_BARANGAY_SETTINGS:
-                if rows[0].get(k) not in (None, ""):
-                    cfg[k] = rows[0][k]
-            return cfg
+                if cloud_saved.get(k) not in (None, ""):
+                    cfg[k] = cloud_saved[k]
+            if str(cloud_saved.get("punong_barangay") or "").strip():
+                has_saved_punong = True
+            try:
+                supabase_repository.offline_store.set_meta(_BRGY_SETTINGS_META_KEY, json.dumps(cfg))
+            except Exception:
+                pass
+            if has_saved_punong:
+                return cfg
     except Exception:
         pass
-    try:
-        raw = supabase_repository.offline_store.get_meta(_BRGY_SETTINGS_META_KEY)
-        if raw:
-            saved = json.loads(raw)
-            if isinstance(saved, dict):
+
+    # 2. Optional Supabase SQL table fallback
+    if not has_saved_punong:
+        try:
+            rows = supabase_repository.list_table("barangay_settings", "updated_at") or []
+            if rows:
                 for k in DEFAULT_BARANGAY_SETTINGS:
-                    if saved.get(k) not in (None, ""):
-                        cfg[k] = saved[k]
-    except Exception:
-        pass
+                    if rows[0].get(k) not in (None, ""):
+                        cfg[k] = rows[0][k]
+                if str(rows[0].get("punong_barangay") or "").strip():
+                    has_saved_punong = True
+                    return cfg
+        except Exception:
+            pass
+
+    # 3. Local SQLite meta fallback
+    if not has_saved_punong:
+        try:
+            raw = supabase_repository.offline_store.get_meta(_BRGY_SETTINGS_META_KEY)
+            if raw:
+                saved = json.loads(raw)
+                if isinstance(saved, dict):
+                    for k in DEFAULT_BARANGAY_SETTINGS:
+                        if saved.get(k) not in (None, ""):
+                            cfg[k] = saved[k]
+                    if str(saved.get("punong_barangay") or "").strip():
+                        has_saved_punong = True
+        except Exception:
+            pass
+
+    # 4. If never explicitly configured in Settings, check registered Punong Barangay official
+    if not has_saved_punong:
+        official_captain = _find_active_punong_barangay_official()
+        if official_captain:
+            cfg["punong_barangay"] = official_captain
+
     return cfg
+
+
+def _resolve_punong_barangay(brgy_cfg: dict | None = None) -> str:
+    cfg = brgy_cfg if isinstance(brgy_cfg, dict) else get_barangay_settings()
+    val = str(cfg.get("punong_barangay") or "").strip()
+    if val:
+        return val
+    official_captain = _find_active_punong_barangay_official()
+    if official_captain:
+        return official_captain
+    return str(DEFAULT_BARANGAY_SETTINGS.get("punong_barangay") or "Punong Barangay").strip()
 
 
 @app.get("/api/settings/barangay")
 @login_required
 def api_get_barangay_settings():
-    return jsonify({"data": get_barangay_settings()})
+    resp = make_response(jsonify({"data": get_barangay_settings()}))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
 
 
 @app.put("/api/settings/barangay")
@@ -2130,25 +2225,17 @@ def api_update_barangay_settings():
                 return jsonify({"error": f"{coord} must be a valid number."}), 400
     updated["updated_at"] = manila_now().isoformat()
 
-    # Persist to local meta store immediately
-    try:
-        supabase_repository.offline_store.set_meta(_BRGY_SETTINGS_META_KEY, json.dumps(updated))
-    except Exception:
-        pass
-    # Also persist to Supabase barangay_settings table if available
-    try:
-        client = supabase_repository._require_server()
-        client.table("barangay_settings").upsert({"id": 1, **updated}).execute()
-    except Exception:
-        pass
+    cloud_saved = _save_barangay_settings_store(updated)
 
     record_audit_log(
         "UPDATE_BARANGAY_SETTINGS",
         "Settings",
-        f"Updated generalized barangay profile: {updated['barangay_name']}, {updated['municipality']}, {updated['province']}.",
+        f"Updated barangay profile: {updated['barangay_name']}, {updated['municipality']}, {updated['province']} (Punong Barangay: {updated['punong_barangay']}).",
         severity="info",
     )
-    return jsonify({"data": updated})
+    resp = make_response(jsonify({"data": updated, "cloud_persisted": cloud_saved}))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
 
 
 @app.post("/api/system/restore")
@@ -4044,6 +4131,12 @@ def send_document_payment_instructions(document_id: int):
         if not to_email:
             return jsonify({"error": "No resident email address is associated with this document request."}), 400
 
+        brgy_cfg = get_barangay_settings()
+        brgy_name_str = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+        brgy_city_str = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+        brgy_prov_str = str(brgy_cfg.get("province") or DEFAULT_BARANGAY_SETTINGS["province"])
+        punong_str = _resolve_punong_barangay(brgy_cfg)
+
         fee_line = "FREE (PHP 0.00)" if amount_due == 0 else f"PHP {amount_due:.2f} (Fixed Barangay Fee)"
         subject = f"[SmartBarangay] Payment Instructions for {resident_name} — {doc_type} ({tx_ref})"
         body = (
@@ -4056,14 +4149,14 @@ def send_document_payment_instructions(document_id: int):
             f"• Required Fee Amount: {fee_line}\n"
             f"• Document Validity: {validity_label} from date of approval\n"
             f"• Accepted Payment Methods:\n"
-            f"   1. GCash: 0917-123-4567 (Brgy. Don Felipe Larrazabal Treasury)\n"
-            f"   2. Maya: 0918-765-4321 (Brgy. Don Felipe Larrazabal)\n"
+            f"   1. GCash: 0917-123-4567 ({brgy_name_str} Treasury)\n"
+            f"   2. Maya: 0918-765-4321 ({brgy_name_str})\n"
             f"   3. Over-the-Counter: Barangay Hall Treasurer's Office\n\n"
             f"NEXT STEP:\n"
             f"Once payment is completed, please open the SmartBarangay Mobile App and upload your payment receipt / proof of payment referencing {tx_ref}.\n\n"
             f"Thank you,\n"
-            f"Office of the Punong Barangay — Hon. Nenito S. Anonat\n"
-            f"Barangay Don Felipe Larrazabal, Ormoc City, Leyte"
+            f"Office of the Punong Barangay — {punong_str}\n"
+            f"{brgy_name_str}, {brgy_city_str}, {brgy_prov_str}"
         )
         email_entry = _send_gmail_notification(to_email, subject, body, resident_name=resident_name)
         email_logs = list(doc.get("email_logs") or [])
@@ -4241,6 +4334,12 @@ def update_document(document_id):
         except Exception:
             app.logger.exception("Could not generate PDF attachment for approval email")
 
+        brgy_cfg = get_barangay_settings()
+        brgy_name_str = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+        brgy_city_str = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+        brgy_prov_str = str(brgy_cfg.get("province") or DEFAULT_BARANGAY_SETTINGS["province"])
+        punong_str = _resolve_punong_barangay(brgy_cfg)
+
         fee_summary_str = "FREE (PHP 0.00)" if paid_float == 0 else f"PHP {paid_float:.2f}"
         subject = f"[SmartBarangay] Official {doc_type} Released for {resident_name} ({tx_ref})"
         body = (
@@ -4253,10 +4352,10 @@ def update_document(document_id):
             f"• Fee Amount: {fee_summary_str}\n"
             f"• Valid Until: {valid_until_str} (Valid for {validity_label})\n"
             f"• Status: APPROVED & RELEASED\n\n"
-            f"Attached to this email is your official {doc_type} PDF issued by Barangay Don Felipe Larrazabal, Ormoc City. Please note that once this document expires on {valid_until_str}, it can no longer be downloaded and you will need to submit a new request.\n\n"
+            f"Attached to this email is your official {doc_type} PDF issued by {brgy_name_str}, {brgy_city_str}. Please note that once this document expires on {valid_until_str}, it can no longer be downloaded and you will need to submit a new request.\n\n"
             f"Thank you,\n"
-            f"Office of the Punong Barangay — Hon. Nenito S. Anonat\n"
-            f"Barangay Don Felipe Larrazabal, Ormoc City, Leyte"
+            f"Office of the Punong Barangay — {punong_str}\n"
+            f"{brgy_name_str}, {brgy_city_str}, {brgy_prov_str}"
         )
         attachments = [(pdf_filename, pdf_bytes, "application", "pdf")] if pdf_bytes else None
         email_entry = _send_gmail_notification(
@@ -4294,13 +4393,14 @@ def update_document(document_id):
     elif payload.get("payment_status") == "Rejected":
         updates["payment_status"] = "Rejected"
         reason = str(payload.get("verification_remarks") or "Submitted payment receipt could not be validated.").strip()
+        punong_str = _resolve_punong_barangay()
         subject = f"[SmartBarangay] Payment Receipt Update for {resident_name} — {doc.get('document_type', 'Certificate')} ({tx_ref})"
         body = (
             f"Dear {resident_name},\n\n"
             f"Your uploaded payment receipt for {doc.get('document_type', 'your document request')} ({tx_ref}) could not be verified.\n"
             f"Reason / Official Remarks: {reason}\n\n"
             f"Please open the SmartBarangay Mobile App and upload a valid proof of payment.\n\n"
-            f"Office of the Punong Barangay — Hon. Nenito S. Anonat"
+            f"Office of the Punong Barangay — {punong_str}"
         )
         email_entry = _send_gmail_notification(to_email, subject, body, resident_name=resident_name)
         email_logs.insert(0, email_entry)
@@ -4635,6 +4735,17 @@ def _certificate_pdf(document: dict) -> bytes:
             title_upper_style if upper else title_style,
         )
 
+    brgy_cfg = get_barangay_settings()
+    brgy_name_raw = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"]).strip()
+    brgy_city_raw = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"]).strip()
+    brgy_prov_raw = str(brgy_cfg.get("province") or DEFAULT_BARANGAY_SETTINGS["province"]).strip()
+    captain_name_raw = _resolve_punong_barangay(brgy_cfg)
+
+    brgy_name = xml_escape(brgy_name_raw)
+    brgy_city = xml_escape(brgy_city_raw)
+    brgy_prov = xml_escape(brgy_prov_raw)
+    captain_name = xml_escape(captain_name_raw)
+
     pdf = SimpleDocTemplate(
         buffer,
         pagesize=A4,
@@ -4643,7 +4754,7 @@ def _certificate_pdf(document: dict) -> bytes:
         topMargin=top_m,
         bottomMargin=bottom_m,
         title=f"{document_type} - {request_id}",
-        author="Barangay Don Felipe Larrazabal, Ormoc City",
+        author=f"{brgy_name_raw}, {brgy_city_raw}",
     )
 
     _base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -4671,22 +4782,23 @@ def _certificate_pdf(document: dict) -> bytes:
             canvas.setFont("Times-Bold", 12)
             canvas.drawCentredString(A4[0] / 2, A4[1] - 48, "Republic of the Philippines")
             canvas.drawCentredString(A4[0] / 2, A4[1] - 64, "OFFICE OF THE SANGGUNIANG BARANGAY")
-            canvas.drawCentredString(A4[0] / 2, A4[1] - 80, "Barangay Don Felipe Larrazabal, Ormoc City")
+            canvas.drawCentredString(A4[0] / 2, A4[1] - 80, f"{brgy_name_raw}, {brgy_city_raw}")
         canvas.restoreState()
 
     def _signature_block(
-        name_line: str = "NENITO S. ANONAT",
+        name_line: str = captain_name,
         title_line: str = "Punong Barangay",
         include_resident_sig: bool = False,
         attested_by: str | None = None,
         attested_title: str = "Barangay Official on Duty",
     ):
+        cap_col_w = 205 if attested_by else 212
         captain_tbl = Table(
             [
                 [Paragraph(f"<u><b>{name_line}</b></u>", captain_name_style)],
                 [Paragraph(title_line, captain_sub_style)],
             ],
-            colWidths=[200],
+            colWidths=[cap_col_w],
             hAlign="RIGHT",
         )
         captain_tbl.setStyle(TableStyle([
@@ -4725,7 +4837,7 @@ def _certificate_pdf(document: dict) -> bytes:
                     [Paragraph(f"<u><b>{attested_by.upper()}</b></u>", captain_name_style)],
                     [Paragraph(attested_title or "Barangay Official on Duty", captain_sub_style)],
                 ],
-                colWidths=[210],
+                colWidths=[205],
                 hAlign="LEFT",
             )
             att_tbl.setStyle(TableStyle([
@@ -4779,7 +4891,7 @@ def _certificate_pdf(document: dict) -> bytes:
                 Paragraph(
                     f"Comm. Tax : ________________<br/>"
                     f"Issued On : {month_title} {day}, {today.year}<br/>"
-                    f"Issued At : Ormoc City<br/>"
+                    f"Issued At : {brgy_city}<br/>"
                     f"O.R Number : {tx_ref or '________________'}",
                     meta_style,
                 ),
@@ -4802,18 +4914,18 @@ def _certificate_pdf(document: dict) -> bytes:
             info_table,
             Spacer(1, 14),
             Paragraph(
-                f"Is a bona-fide resident of Barangay Don Felipe Larrazabal, Ormoc City. "
+                f"Is a bona-fide resident of {brgy_name}, {brgy_city}. "
                 f"This certifies further that, <b>{full_name}</b> has no derogatory/criminal record in our barangay. "
                 f"This certification is being issued upon the request of said party.",
                 body_style,
             ),
             Spacer(1, 14),
             Paragraph(
-                f"ISSUED THIS {issue_date_long}, at Barangay Don Felipe Larrazabal, Ormoc City, Leyte, Philippines.",
+                f"ISSUED THIS {issue_date_long}, at {brgy_name}, {brgy_city}, {brgy_prov}, Philippines.",
                 body_style,
             ),
             Spacer(1, 28),
-            _signature_block("NENITO S. ANONAT", "Punong Barangay", include_resident_sig=True),
+            _signature_block(captain_name, "Punong Barangay", include_resident_sig=True),
             Spacer(1, 20),
             footer_meta,
         ]
@@ -4830,7 +4942,7 @@ def _certificate_pdf(document: dict) -> bytes:
             Spacer(1, 18),
             Paragraph(
                 f"THIS IS TO CERTIFY that, <b>{full_name}</b>, {', '.join(desc_bits)}, "
-                f"bona-fide resident at Barangay Don Felipe Larrazabal.",
+                f"bona-fide resident at {brgy_name}.",
                 body_style,
             ),
             Spacer(1, 16),
@@ -4846,11 +4958,11 @@ def _certificate_pdf(document: dict) -> bytes:
             ),
             Spacer(1, 18),
             Paragraph(
-                f"Issued this {issue_date_long} at Barangay Don Felipe Larrazabal, Ormoc City.",
+                f"Issued this {issue_date_long} at {brgy_name}, {brgy_city}.",
                 body_style,
             ),
             Spacer(1, 56),
-            _signature_block("NENITO S. ANONAT", "Punong Barangay"),
+            _signature_block(captain_name, "Punong Barangay"),
         ]
 
     elif document_type == "Certificate of Indigency":
@@ -4901,12 +5013,12 @@ def _certificate_pdf(document: dict) -> bytes:
             ),
             Spacer(1, 18),
             Paragraph(
-                f"Done this {issue_date_long}, at Barangay Don Felipe Larrazabal, Ormoc City, Leyte.",
+                f"Done this {issue_date_long}, at {brgy_name}, {brgy_city}, {brgy_prov}.",
                 body_style,
             ),
             Spacer(1, 44),
             _signature_block(
-                "Hon. Nenito S. Anonat",
+                captain_name,
                 "Punong Barangay",
                 attested_by=attested_name,
                 attested_title=attested_title,
@@ -4917,12 +5029,13 @@ def _certificate_pdf(document: dict) -> bytes:
         # Exact format matching SHAWNIX BARBERSHOP Barangay Business Clearance template
         business_name = text(document.get("business_name"), "BUSINESS ESTABLISHMENT").upper()
         business_addr_raw = str(document.get("business_address") or full_address).strip()
-        if "don felipe larrazabal" in business_addr_raw.lower():
-            business_addr_full = business_addr_raw if "ormoc" in business_addr_raw.lower() else f"{business_addr_raw}, Ormoc City"
+        brgy_key = brgy_name_raw.lower().replace("barangay ", "").strip()
+        if brgy_key and brgy_key in business_addr_raw.lower():
+            business_addr_full = business_addr_raw if brgy_city_raw.lower() in business_addr_raw.lower() else f"{business_addr_raw}, {brgy_city_raw}"
         else:
-            business_addr_full = f"{business_addr_raw}, Barangay Don Felipe Larrazabal, Ormoc City"
-        business_addr = text(business_addr_raw, "Barangay Don Felipe Larrazabal, Ormoc City")
-        business_addr_full_escaped = text(business_addr_full, "Barangay Don Felipe Larrazabal, Ormoc City")
+            business_addr_full = f"{business_addr_raw}, {brgy_name_raw}, {brgy_city_raw}"
+        business_addr = text(business_addr_raw, f"{brgy_name_raw}, {brgy_city_raw}")
+        business_addr_full_escaped = text(business_addr_full, f"{brgy_name_raw}, {brgy_city_raw}")
         nature_business = text(purpose_raw.upper(), "GENERAL MERCHANDISE / SERVICES")
         biz_rows = [
             [Paragraph("Business Name:", field_label_style), Paragraph(f"<b>{business_name}</b>", field_val_style)],
@@ -4962,11 +5075,11 @@ def _certificate_pdf(document: dict) -> bytes:
             ),
             Spacer(1, 16),
             Paragraph(
-                f"Issued this {issue_date_long} at Barangay Don Felipe Larrazabal, Ormoc City.",
+                f"Issued this {issue_date_long} at {brgy_name}, {brgy_city}.",
                 body_style,
             ),
             Spacer(1, 44),
-            _signature_block("NENITO S. ANONAT", "Punong Barangay"),
+            _signature_block(captain_name, "Punong Barangay"),
             Spacer(1, 28),
             biz_meta,
         ]
@@ -4992,11 +5105,11 @@ def _certificate_pdf(document: dict) -> bytes:
             ),
             Spacer(1, 18),
             Paragraph(
-                f"Issued this {issue_date_long} at Barangay Don Felipe Larrazabal, Ormoc City, Leyte, Philippines.",
+                f"Issued this {issue_date_long} at {brgy_name}, {brgy_city}, {brgy_prov}, Philippines.",
                 body_style,
             ),
             Spacer(1, 52),
-            _signature_block("NENITO S. ANONAT", "Punong Barangay"),
+            _signature_block(captain_name, "Punong Barangay"),
         ]
 
     pdf.build(story, onFirstPage=_draw_official_letterhead, onLaterPages=_draw_official_letterhead)
@@ -5032,10 +5145,16 @@ def send_released_document_email(document_id: int):
         doc_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", doc_type.lower())
         pdf_filename = f"{doc_slug}-{req_slug}.pdf"
 
+        brgy_cfg = get_barangay_settings()
+        brgy_name_str = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+        brgy_city_str = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+        brgy_prov_str = str(brgy_cfg.get("province") or DEFAULT_BARANGAY_SETTINGS["province"])
+        punong_str = _resolve_punong_barangay(brgy_cfg)
+
         subject = f"[SmartBarangay] Official {doc_type} Released for {resident_name} ({tx_ref})"
         body = (
             f"Dear {resident_name},\n\n"
-            f"Your requested {doc_type} from Barangay Don Felipe Larrazabal, Ormoc City has been officially approved and released by {official_name}.\n\n"
+            f"Your requested {doc_type} from {brgy_name_str}, {brgy_city_str} has been officially approved and released by {official_name}.\n\n"
             f"DOCUMENT SUMMARY:\n"
             f"• Resident Name: {resident_name}\n"
             f"• Document Type: {doc_type}\n"
@@ -5043,8 +5162,8 @@ def send_released_document_email(document_id: int):
             f"• Status: APPROVED & RELEASED\n\n"
             f"Attached to this email is your official {doc_type} PDF document.\n\n"
             f"Thank you,\n"
-            f"Office of the Punong Barangay — Hon. Nenito S. Anonat\n"
-            f"Barangay Don Felipe Larrazabal, Ormoc City, Leyte"
+            f"Office of the Punong Barangay — {punong_str}\n"
+            f"{brgy_name_str}, {brgy_city_str}, {brgy_prov_str}"
         )
         email_entry = _send_gmail_notification(
             to_email,
