@@ -2088,35 +2088,20 @@
                     </label>
                 </div>
 
-                <!-- Section 3: Walk-In Over-the-Counter Payment -->
+                <!-- Section 3: Walk-In Payment -->
                 <div class="walkin-pay-banner">
                     <div class="walkin-pay-top">
                         <div class="walkin-pay-title">
                             <span class="walkin-pay-icon"><i data-lucide="banknote"></i></span>
                             <div>
-                                <strong>Walk-In Over-the-Counter Payment</strong>
-                                <small id="walkin-pay-desc">Paid directly at the Barangay Hall — skips online receipt verification</small>
+                                <strong>Walk-In Payment</strong>
+                                <small id="walkin-pay-desc">Paid directly at the Barangay Hall</small>
                             </div>
                         </div>
                         <div class="walkin-pay-amount">
-                            <span>Document Fee</span>
+                            <span>Payment</span>
                             <strong id="walkin-fee-display">₱100.00</strong>
                         </div>
-                    </div>
-
-                    <div class="walkin-grid-2">
-                        <label class="walkin-field">
-                            <span>Walk-In Payment Method</span>
-                            <select name="payment_method" id="walkin-payment-method">
-                                <option value="Walk-In (Cash)">Cash (Over-the-Counter)</option>
-                                <option value="Walk-In (GCash)">GCash (Over-the-Counter)</option>
-                                <option value="Walk-In (Maya)">Maya (Over-the-Counter)</option>
-                            </select>
-                        </label>
-                        <label class="walkin-field">
-                            <span>Official Receipt (O.R.) No. (Optional)</span>
-                            <input type="text" name="or_number" id="walkin-or-number" placeholder="Auto-generated if left blank">
-                        </label>
                     </div>
                 </div>
 
@@ -5159,26 +5144,8 @@
             const payDesc = document.querySelector('#walkin-pay-desc');
             if (payDesc) {
                 payDesc.textContent = isFree
-                    ? 'Certificate of Indigency is FREE — direct counter issuance with instant PDF download'
-                    : 'Paid directly at the Barangay Hall — skips online receipt verification';
-            }
-
-            const paySelect = document.querySelector('#walkin-payment-method');
-            if (paySelect) {
-                if (isFree) {
-                    paySelect.innerHTML = '<option value="Walk-In (FREE)">FREE — No Payment Required</option>';
-                    paySelect.value = 'Walk-In (FREE)';
-                } else {
-                    const prev = paySelect.value;
-                    paySelect.innerHTML = `
-                        <option value="Walk-In (Cash)">Cash (Over-the-Counter)</option>
-                        <option value="Walk-In (GCash)">GCash (Over-the-Counter)</option>
-                        <option value="Walk-In (Maya)">Maya (Over-the-Counter)</option>
-                    `;
-                    if (['Walk-In (Cash)', 'Walk-In (GCash)', 'Walk-In (Maya)'].includes(prev)) {
-                        paySelect.value = prev;
-                    }
-                }
+                    ? 'FREE — No payment required'
+                    : 'Paid directly at the Barangay Hall';
             }
 
             const bizFields = document.querySelector('#walkin-business-fields');
@@ -5321,8 +5288,7 @@
                 business_name: String(fd.get('business_name') || '').trim(),
                 business_address: String(fd.get('business_address') || '').trim(),
                 purpose: String(fd.get('purpose') || '').trim(),
-                payment_method: String(fd.get('payment_method') || 'Walk-In (Cash)').trim(),
-                or_number: String(fd.get('or_number') || '').trim(),
+                payment_method: 'Walk-In',
             };
 
             if (submitBtn) submitBtn.disabled = true;
