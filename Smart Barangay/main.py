@@ -4581,7 +4581,13 @@ def _certificate_pdf(document: dict) -> bytes:
             canvas.drawCentredString(A4[0] / 2, A4[1] - 80, "Barangay Don Felipe Larrazabal, Ormoc City")
         canvas.restoreState()
 
-    def _signature_block(name_line: str = "NENITO S. ANONAT", title_line: str = "Punong Barangay", include_resident_sig: bool = False, attested_by: str | None = None):
+    def _signature_block(
+        name_line: str = "NENITO S. ANONAT",
+        title_line: str = "Punong Barangay",
+        include_resident_sig: bool = False,
+        attested_by: str | None = None,
+        attested_title: str = "Barangay Official on Duty",
+    ):
         captain_tbl = Table(
             [
                 [Paragraph(f"<u><b>{name_line}</b></u>", captain_name_style)],
@@ -4624,7 +4630,7 @@ def _certificate_pdf(document: dict) -> bytes:
                     [Paragraph("Attested by:", ParagraphStyle("AttLbl", parent=captain_sub_style, alignment=TA_LEFT, fontName="Times-Italic"))],
                     [Spacer(1, 14)],
                     [Paragraph(f"<u><b>{attested_by.upper()}</b></u>", captain_name_style)],
-                    [Paragraph("Barangay Official on Duty", captain_sub_style)],
+                    [Paragraph(attested_title or "Barangay Official on Duty", captain_sub_style)],
                 ],
                 colWidths=[210],
                 hAlign="LEFT",
@@ -4680,7 +4686,6 @@ def _certificate_pdf(document: dict) -> bytes:
                 Paragraph(
                     f"Comm. Tax : ________________<br/>"
                     f"Issued On : {month_title} {day}, {today.year}<br/>"
-                    f"Valid Until : {valid_until_label} ({validity_label})<br/>"
                     f"Issued At : Ormoc City<br/>"
                     f"O.R Number : {tx_ref or '________________'}",
                     meta_style,
@@ -4753,15 +4758,33 @@ def _certificate_pdf(document: dict) -> bytes:
             ),
             Spacer(1, 56),
             _signature_block("NENITO S. ANONAT", "Punong Barangay"),
-            Spacer(1, 24),
-            Paragraph(f"<b>Valid Until:</b> {valid_until_label} ({validity_label} from date of issuance)", meta_style),
         ]
 
     elif document_type == "Certificate of Indigency":
         # Exact format matching Certificate of Indigency template (MAE LORAINE G. YU / ARIEL RIVERA)
         desc_bits = [bit for bit in (age_display, gender_prose, civil_prose) if bit]
         purpose_clause = f"for <b>{purpose}</b> purposes." if has_purpose else "for whatever legal or medical/financial assistance purposes it may serve."
-        attested_name = processor_name if (processor_name and "anonat" not in processor_name.lower()) else "Barangay Secretary / Official on Duty"
+        active_user = None
+        try:
+            _u = current_user()
+            if _u and str(_u.get("role") or "").strip().lower() != "resident":
+                active_user = _u
+        except RuntimeError:
+            active_user = None
+        attested_raw = clean_first(
+            active_user.get("full_name") if active_user else "",
+            document.get("verified_by"),
+            document.get("processor"),
+            active_user.get("email") if active_user else "",
+            "Barangay Official on Duty",
+        )
+        attested_name = xml_escape(attested_raw)
+        attested_title = xml_escape(
+            clean_first(
+                active_user.get("position") if active_user else "",
+                "Barangay Official on Duty",
+            )
+        )
         story = [
             Paragraph("Certificate of Indigency", title_style),
             Spacer(1, 24),
@@ -4789,9 +4812,12 @@ def _certificate_pdf(document: dict) -> bytes:
                 body_style,
             ),
             Spacer(1, 44),
-            _signature_block("Hon. Nenito S. Anonat", "Punong Barangay", attested_by=attested_name),
-            Spacer(1, 24),
-            Paragraph(f"<b>Fee:</b> FREE (PHP 0.00) &nbsp;|&nbsp; <b>Valid Until:</b> {valid_until_label} ({validity_label} from date of issuance)", meta_style),
+            _signature_block(
+                "Hon. Nenito S. Anonat",
+                "Punong Barangay",
+                attested_by=attested_name,
+                attested_title=attested_title,
+            ),
         ]
 
     elif document_type == "Business Clearance":
@@ -4822,8 +4848,7 @@ def _certificate_pdf(document: dict) -> bytes:
             f"<b>Series No.:</b> &nbsp;&nbsp;&nbsp;&nbsp;{series_no}<br/>"
             f"<b>OR No.:</b> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{tx_ref or '________________'}<br/>"
             f"<b>CTC No.:</b> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;________________<br/>"
-            f"<b>Date Issued:</b> &nbsp;{month_upper} {day}, {today.year}<br/>"
-            f"<b>Valid until:</b> &nbsp;&nbsp;{valid_until_label} ({validity_label})",
+            f"<b>Date Issued:</b> &nbsp;{month_upper} {day}, {today.year}",
             meta_style,
         )
         story = [
