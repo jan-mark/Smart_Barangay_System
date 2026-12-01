@@ -326,39 +326,46 @@ class SupabaseRepository:
         except Exception:
             pass
 
+    _DOC_OPTIONAL_COLS = (
+        "tx_ref",
+        "amount_due",
+        "amount_paid",
+        "resident_email",
+        "payment_status",
+        "payment_method",
+        "receipt_ref_no",
+        "receipt_amount",
+        "receipt_date",
+        "receipt_filename",
+        "receipt_file_url",
+        "receipt_submitted_at",
+        "receipt_auto_checks",
+        "email_logs",
+        "transaction_history",
+        "supporting_doc_type",
+        "verification_status",
+        "checklist_summary",
+        "verified_by",
+        "verified_at",
+        "issued_at",
+        "expires_at",
+        "validity_months",
+        "validity_label",
+        "action_performed",
+        "verification_remarks",
+        "manual_checks",
+        "is_walk_in",
+        "request_source",
+        "applicant_gender",
+        "applicant_age",
+        "or_number",
+    )
+
     def _update_doc_meta(self, row_id: Any, data: dict[str, Any]) -> None:
         if row_id is None:
             return
-        doc_cols = (
-            "status",
-            "tx_ref",
-            "amount_due",
-            "amount_paid",
-            "resident_email",
-            "payment_status",
-            "payment_method",
-            "receipt_ref_no",
-            "receipt_amount",
-            "receipt_date",
-            "receipt_filename",
-            "receipt_file_url",
-            "receipt_submitted_at",
-            "receipt_auto_checks",
-            "email_logs",
-            "transaction_history",
-            "supporting_doc_type",
-            "verification_status",
-            "checklist_summary",
-            "verified_by",
-            "verified_at",
-            "issued_at",
-            "expires_at",
-            "validity_months",
-            "validity_label",
-            "action_performed",
-            "verification_remarks",
-            "manual_checks",
-        )
+        self._doc_meta = self._load_doc_meta()
+        doc_cols = ("status",) + self._DOC_OPTIONAL_COLS
         updates = {k: data[k] for k in doc_cols if k in data}
         if not updates:
             return
@@ -469,6 +476,10 @@ class SupabaseRepository:
         meta = self._doc_meta.get(key, {})
         for k, v in meta.items():
             enriched[k] = v
+        is_walk_in = bool(enriched.get("is_walk_in")) or str(enriched.get("request_source") or "").strip().lower() in ("walk-in", "walk_in", "walkin")
+        enriched["is_walk_in"] = is_walk_in
+        if is_walk_in:
+            enriched["request_source"] = "Walk-In"
         if enriched.get("verification_status") == "Rejected" and enriched.get("status") not in ("Approved", "Resolved"):
             enriched["status"] = "Rejected"
 
@@ -1228,6 +1239,8 @@ class SupabaseRepository:
         user_id: str | None = None,
         categories: set[str] | None = None,
     ) -> list[dict[str, Any]]:
+        if table_name == "documents":
+            self._doc_meta = self._load_doc_meta()
         try:
             client = self._require_client()
 
@@ -1277,6 +1290,8 @@ class SupabaseRepository:
         table_name: str,
         row_id: int
     ) -> dict[str, Any] | None:
+        if table_name == "documents":
+            self._doc_meta = self._load_doc_meta()
         if OfflineSyncStore.is_local_temp_id(row_id):
             cached = self.offline_store.get_cached_row(table_name, row_id)
             return self._apply_table_meta(table_name, cached) if cached else None
@@ -1306,9 +1321,7 @@ class SupabaseRepository:
             response = client.table(table_name).insert(payload).execute()
         except Exception as insert_err:
             err_text = str(insert_err)
-            optional_cols = set(self._RESIDENT_META_COLS) | {
-                "supporting_doc_type",
-                "resident_email",
+            optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | {
                 "is_urgent",
                 "is_pinned",
             }
@@ -1382,36 +1395,9 @@ class SupabaseRepository:
             self._update_concern_meta(row_id, payload)
         elif table_name == "announcements":
             self._update_ann_meta(row_id, payload)
-        optional_cols = set(self._RESIDENT_META_COLS) | {
+        optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | {
             "is_urgent",
             "is_pinned",
-            "tx_ref",
-            "amount_due",
-            "amount_paid",
-            "resident_email",
-            "payment_status",
-            "payment_method",
-            "receipt_ref_no",
-            "receipt_amount",
-            "receipt_date",
-            "receipt_filename",
-            "receipt_file_url",
-            "receipt_submitted_at",
-            "receipt_auto_checks",
-            "email_logs",
-            "transaction_history",
-            "supporting_doc_type",
-            "verification_status",
-            "checklist_summary",
-            "verified_by",
-            "verified_at",
-            "issued_at",
-            "expires_at",
-            "validity_months",
-            "validity_label",
-            "action_performed",
-            "verification_remarks",
-            "manual_checks",
             "assigned_to",
             "official_feedback",
             "feedback_by",
@@ -1521,6 +1507,11 @@ class SupabaseRepository:
             if key in self._resident_meta:
                 del self._resident_meta[key]
                 self._save_resident_meta()
+        elif table_name == "documents":
+            key = str(row_id)
+            if key in self._doc_meta:
+                del self._doc_meta[key]
+                self._save_doc_meta()
         if OfflineSyncStore.is_local_temp_id(row_id) and not _from_sync:
             self.offline_store.enqueue_delete(table_name, row_id)
             return

@@ -684,7 +684,7 @@
                     </div>
                 </div>
 
-                <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
+                <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div><button class="walkin-open-btn" type="button" id="open-walkin-doc-btn"><i data-lucide="file-plus-2"></i><span>Walk-In Request</span></button></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Walk-In">Walk-In</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
 
                 <div class="app-view" id="concerns-view" hidden>
                     <section class="page-heading">
@@ -1936,6 +1936,226 @@
         </div>
     </div>
     <div class="modal" id="workflow-modal" hidden><div class="modal-card"><div class="modal-heading"><div><h2 id="workflow-title">New request</h2><p id="workflow-description">Complete the details below.</p></div><button type="button" class="modal-close workflow-close" aria-label="Close dialog"><i data-lucide="x"></i></button></div><form id="workflow-form"><label id="workflow-type-field">Document type<select name="document_type"><option>Barangay Clearance</option><option>Certificate of Residency</option><option>Certificate of Indigency</option><option>Business Clearance</option></select></label><label id="workflow-resident-field" hidden><span class="label-text">Resident name</span><input name="resident_name" required placeholder="Resident requesting the document"></label><label id="workflow-business-name-field" class="half-width" hidden><span class="label-text">Business name</span><input name="business_name" placeholder="e.g. Larrazabal Grocery Store"></label><label id="workflow-business-address-field" class="half-width" hidden><span class="label-text">Business address / Location</span><input name="business_address" placeholder="e.g. Purok 2, Brgy. Don Felipe Larrazabal"></label><label id="workflow-purpose-field" hidden><span class="label-text">Purpose</span><input name="purpose" list="purpose-suggestions" placeholder="Reason for the request"><datalist id="purpose-suggestions"></datalist></label><label id="workflow-address-field" class="half-width" hidden><span class="label-text">Applicant address</span><input name="applicant_address" placeholder="Complete residential address"></label><label id="workflow-contact-field" class="half-width" hidden><span class="label-text">Contact number</span><input name="applicant_contact" placeholder="e.g. 09171234567"></label><label id="workflow-birth-date-field" style="display: none;" hidden><span class="label-text">Date of birth</span><input name="applicant_date_of_birth" type="date"></label><label id="workflow-birth-place-field" style="display: none;" hidden><span class="label-text">Place of birth</span><input name="applicant_place_of_birth" placeholder="e.g. Ormoc City"></label><label id="workflow-civil-status-field" style="display: none;" hidden><span class="label-text">Civil status</span><select name="applicant_civil_status"><option value="">Choose civil status</option><option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option><option>Divorced</option></select></label><label id="workflow-category-field" class="half-width" hidden><span class="label-text">Category</span><select name="category"><option>Infrastructure</option><option>Health &amp; Sanitation</option><option>Peace &amp; Order</option><option>Social Services</option><option>Other</option><option>General</option><option>Assembly</option><option>Health</option><option>Emergency</option><option>Livelihood</option></select></label><label id="workflow-priority-field" class="half-width" hidden><span class="label-text">Priority</span><select name="priority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select></label><label id="workflow-audience-field" class="half-width" hidden><span class="label-text">Audience</span><select name="audience"><option>All Residents</option><option>18–45 yrs</option><option>Seniors 60+</option></select></label><label id="workflow-title-field" hidden><span class="label-text">Title</span><input name="title" placeholder="Describe the concern or announcement"></label><label id="workflow-description-field" hidden><span class="label-text">Description</span><textarea name="description" rows="3" placeholder="Provide supporting details"></textarea></label><button class="primary-button" type="submit">Submit</button></form></div></div>
+
+    <!-- Walk-In Document Request Modal (Direct Issuance & Instant PDF Download) -->
+    <div class="modal" id="walkin-doc-modal" hidden>
+        <div class="modal-card walkin-modal-card">
+            <div class="modal-heading">
+                <div class="doc-v2-head-wrap">
+                    <span class="walkin-head-icon"><i data-lucide="file-plus-2"></i></span>
+                    <div>
+                        <h2 id="walkin-modal-title">Walk-In Document Request</h2>
+                        <p id="walkin-modal-subtitle">Direct over-the-counter issuance — fill resident details, collect walk-in payment, and download PDF immediately.</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close walkin-close" aria-label="Close dialog"><i data-lucide="x"></i></button>
+            </div>
+
+            <!-- Panel 1: Walk-In Request Form -->
+            <form id="walkin-doc-form" class="walkin-form">
+                <input type="hidden" name="document_type" id="walkin-doc-type-input" value="Barangay Clearance">
+
+                <!-- Section 1: Resident Information -->
+                <div class="walkin-section">
+                    <div class="walkin-section-head">
+                        <span class="walkin-section-title"><span class="walkin-step-badge">1</span> Resident Information</span>
+                        <span class="walkin-section-hint">Select from registry to auto-fill or type manually</span>
+                    </div>
+
+                    <div class="walkin-search-wrap">
+                        <div class="walkin-search-input-box">
+                            <i data-lucide="search"></i>
+                            <input type="text" id="walkin-resident-search" autocomplete="off" placeholder="Search registered resident by name, Resident ID, or purok...">
+                            <button type="button" class="walkin-search-clear" id="walkin-search-clear-btn" hidden title="Clear search">&times;</button>
+                        </div>
+                        <div class="walkin-resident-dropdown" id="walkin-resident-dropdown" hidden></div>
+                    </div>
+
+                    <div class="walkin-matched-banner" id="walkin-matched-banner" hidden>
+                        <span id="walkin-matched-text">Matched resident</span>
+                        <button type="button" id="walkin-clear-resident-btn">Clear</button>
+                    </div>
+
+                    <div class="walkin-grid-2">
+                        <label class="walkin-field">
+                            <span>Full Name <span class="req">*</span></span>
+                            <input type="text" name="resident_name" id="walkin-resident-name" required placeholder="e.g. Juan Dela Cruz">
+                        </label>
+                        <label class="walkin-field">
+                            <span>Residential Address <span class="req">*</span></span>
+                            <input type="text" name="applicant_address" id="walkin-resident-address" required placeholder="e.g. Purok 2, Brgy. Don Felipe Larrazabal">
+                        </label>
+                    </div>
+
+                    <div class="walkin-grid-3">
+                        <label class="walkin-field">
+                            <span>Date of Birth</span>
+                            <input type="date" name="applicant_date_of_birth" id="walkin-resident-dob">
+                        </label>
+                        <label class="walkin-field">
+                            <span>Age</span>
+                            <input type="number" name="applicant_age" id="walkin-resident-age" min="1" max="120" placeholder="Auto or enter age">
+                        </label>
+                        <label class="walkin-field">
+                            <span>Gender</span>
+                            <select name="applicant_gender" id="walkin-resident-gender">
+                                <option value="">Select gender</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <div class="walkin-grid-3">
+                        <label class="walkin-field">
+                            <span>Civil Status</span>
+                            <select name="applicant_civil_status" id="walkin-resident-civil">
+                                <option value="">Select status</option>
+                                <option value="Single">Single</option>
+                                <option value="Married">Married</option>
+                                <option value="Live-in">Live-in</option>
+                                <option value="Widowed">Widowed</option>
+                                <option value="Separated">Separated</option>
+                                <option value="Divorced">Divorced</option>
+                            </select>
+                        </label>
+                        <label class="walkin-field">
+                            <span>Place of Birth</span>
+                            <input type="text" name="applicant_place_of_birth" id="walkin-resident-pob" placeholder="e.g. Ormoc City">
+                        </label>
+                        <label class="walkin-field">
+                            <span>Contact Number</span>
+                            <input type="text" name="applicant_contact" id="walkin-resident-contact" placeholder="e.g. 09171234567">
+                        </label>
+                    </div>
+                    <input type="hidden" name="resident_email" id="walkin-resident-email">
+                </div>
+
+                <!-- Section 2: Document Requested -->
+                <div class="walkin-section">
+                    <div class="walkin-section-head">
+                        <span class="walkin-section-title"><span class="walkin-step-badge">2</span> Document Requested</span>
+                        <span class="walkin-section-hint" id="walkin-validity-hint">Valid for 6 months from issuance</span>
+                    </div>
+
+                    <div class="walkin-doc-cards" id="walkin-doc-cards">
+                        <button type="button" class="walkin-doc-card active" data-walkin-doc="Barangay Clearance">
+                            <div class="walkin-doc-card-top">
+                                <strong>Barangay Clearance</strong>
+                                <span class="walkin-doc-fee-tag">₱100.00</span>
+                            </div>
+                            <small>Employment, ID, Police/NBI · Valid 6 months</small>
+                        </button>
+                        <button type="button" class="walkin-doc-card" data-walkin-doc="Certificate of Residency">
+                            <div class="walkin-doc-card-top">
+                                <strong>Certificate of Residency</strong>
+                                <span class="walkin-doc-fee-tag">₱100.00</span>
+                            </div>
+                            <small>Proof of residency, bank, school · Valid 6 months</small>
+                        </button>
+                        <button type="button" class="walkin-doc-card" data-walkin-doc="Certificate of Indigency">
+                            <div class="walkin-doc-card-top">
+                                <strong>Certificate of Indigency</strong>
+                                <span class="walkin-doc-fee-tag free">FREE</span>
+                            </div>
+                            <small>Medical, AICS, scholarship · Valid 6 months</small>
+                        </button>
+                        <button type="button" class="walkin-doc-card" data-walkin-doc="Business Clearance">
+                            <div class="walkin-doc-card-top">
+                                <strong>Business Clearance</strong>
+                                <span class="walkin-doc-fee-tag">₱500.00</span>
+                            </div>
+                            <small>New business permit / renewal · Valid 1 year</small>
+                        </button>
+                    </div>
+
+                    <!-- Business Clearance Extra Fields -->
+                    <div class="walkin-grid-2" id="walkin-business-fields" hidden>
+                        <label class="walkin-field">
+                            <span>Business Name <span class="req">*</span></span>
+                            <input type="text" name="business_name" id="walkin-business-name" placeholder="e.g. Larrazabal Grocery Store">
+                        </label>
+                        <label class="walkin-field">
+                            <span>Business Address / Location <span class="req">*</span></span>
+                            <input type="text" name="business_address" id="walkin-business-address" placeholder="e.g. Purok 2, Brgy. Don Felipe Larrazabal">
+                        </label>
+                    </div>
+
+                    <label class="walkin-field">
+                        <span id="walkin-purpose-label">Purpose <span class="req">*</span></span>
+                        <input type="text" name="purpose" id="walkin-purpose" required placeholder="e.g. Local Employment, Police Clearance, Government ID">
+                    </label>
+                    <div class="walkin-purpose-chips" id="walkin-purpose-chips"></div>
+                </div>
+
+                <!-- Section 3: Walk-In Over-the-Counter Payment -->
+                <div class="walkin-pay-banner">
+                    <div class="walkin-pay-top">
+                        <div class="walkin-pay-title">
+                            <span class="walkin-pay-icon"><i data-lucide="banknote"></i></span>
+                            <div>
+                                <strong>Walk-In Over-the-Counter Payment</strong>
+                                <small id="walkin-pay-desc">Paid directly at the Barangay Hall — skips online receipt verification</small>
+                            </div>
+                        </div>
+                        <div class="walkin-pay-amount">
+                            <span>Document Fee</span>
+                            <strong id="walkin-fee-display">₱100.00</strong>
+                        </div>
+                    </div>
+
+                    <div class="walkin-grid-2">
+                        <label class="walkin-field">
+                            <span>Walk-In Payment Method</span>
+                            <select name="payment_method" id="walkin-payment-method">
+                                <option value="Walk-In (Cash)">Cash (Over-the-Counter)</option>
+                                <option value="Walk-In (GCash)">GCash (Over-the-Counter)</option>
+                                <option value="Walk-In (Maya)">Maya (Over-the-Counter)</option>
+                            </select>
+                        </label>
+                        <label class="walkin-field">
+                            <span>Official Receipt (O.R.) No. (Optional)</span>
+                            <input type="text" name="or_number" id="walkin-or-number" placeholder="Auto-generated if left blank">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="walkin-footer">
+                    <span class="walkin-footer-note"><i data-lucide="zap"></i> Auto-approved &amp; PDF downloads immediately</span>
+                    <div class="walkin-footer-actions">
+                        <button type="button" class="outline-button walkin-close">Cancel</button>
+                        <button type="submit" class="walkin-submit-btn" id="walkin-submit-btn">
+                            <i data-lucide="download"></i>
+                            <span>Issue &amp; Download PDF</span>
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Panel 2: Instant Issued & Ready to Download / Print -->
+            <div id="walkin-success-panel" hidden>
+                <div class="doc-released-hero" style="margin-top: 12px;">
+                    <div class="doc-released-icon"><i data-lucide="check-circle-2"></i></div>
+                    <h3>Walk-In Document Issued &amp; Ready!</h3>
+                    <p style="font-size: 12.5px; color: #047857; margin-top: 4px;">Your PDF download has started automatically. You can also preview/print or download another copy below.</p>
+                </div>
+                <div class="doc-released-grid" id="walkin-success-grid"></div>
+                <div style="display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; margin-top: 14px;">
+                    <button type="button" class="outline-button" id="walkin-another-btn" style="margin-right: auto;">
+                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i> Issue Another Walk-In
+                    </button>
+                    <button type="button" class="outline-button" id="walkin-preview-pdf-btn" style="border-color: #93C5FD; color: #1D4ED8; background: #EFF6FF;">
+                        <i data-lucide="printer" style="width: 14px; height: 14px;"></i> Preview / Print PDF
+                    </button>
+                    <button type="button" class="walkin-submit-btn" id="walkin-download-again-btn">
+                        <i data-lucide="download"></i> Download PDF
+                    </button>
+                    <button type="button" class="outline-button walkin-close">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="modal" id="alert-modal" hidden>
         <div class="modal-card">
             <div class="modal-heading">
@@ -3330,11 +3550,14 @@
             return raw || 'Pending';
         };
 
+        const isWalkInDocument = (record) => Boolean(record?.is_walk_in) || ['walk-in', 'walk_in', 'walkin'].includes(String(record?.request_source || '').trim().toLowerCase());
+
         const renderDocumentRecord = (record) => {
             const status = getEffectiveDocStatus(record);
             const isExpired = status === 'Expired';
             const readyForDownload = ['Approved', 'Resolved'].includes(status);
             const isRejected = status === 'Rejected';
+            const isWalkIn = isWalkInDocument(record);
             const policy = getDocumentPolicy(record.document_type);
             const isFreeDoc = policy.fee === 0;
             const payStatus = isRejected ? '' : (record.payment_status || (readyForDownload || isExpired ? 'Verified' : ''));
@@ -3343,7 +3566,9 @@
             const statusLabel = isExpired
                 ? `Expired${expiryText ? ` (${expiryText})` : ''} · Re-request`
                 : (readyForDownload
-                    ? (isFreeDoc ? 'FREE · Approved' : `Paid (${paidAmountText}) · Approved`)
+                    ? (isWalkIn
+                        ? (isFreeDoc ? 'Walk-In · FREE' : `Walk-In · Paid (${paidAmountText})`)
+                        : (isFreeDoc ? 'FREE · Approved' : `Paid (${paidAmountText}) · Approved`))
                     : (isRejected
                         ? 'Rejected'
                         : (payStatus === 'Pending Verification' && record.receipt_submitted_at
@@ -3374,9 +3599,11 @@
             }
 
             const actions = (canManageRecords() && !isRejected)
-                ? (readyForDownload || isExpired
-                    ? `<button class="status-edit" data-kind="document" data-id="${escapeHtml(record.id)}" data-status="${escapeHtml(status)}" type="button">${isExpired ? 'View Expired' : 'View Details'}</button>`
-                    : `<button class="status-edit" data-kind="document" data-id="${escapeHtml(record.id)}" data-status="${escapeHtml(status)}" type="button">${record.receipt_submitted_at ? 'Review Receipt' : 'Verify &amp; Process'}</button>`)
+                ? (readyForDownload
+                    ? `<button class="certificate-download" data-id="${escapeHtml(record.id)}" type="button" title="Download Official PDF"><i data-lucide="download"></i> Download PDF</button><button class="status-edit" data-kind="document" data-id="${escapeHtml(record.id)}" data-status="${escapeHtml(status)}" type="button">View Details</button>`
+                    : (isExpired
+                        ? `<button class="status-edit" data-kind="document" data-id="${escapeHtml(record.id)}" data-status="${escapeHtml(status)}" type="button">View Expired</button>`
+                        : `<button class="status-edit" data-kind="document" data-id="${escapeHtml(record.id)}" data-status="${escapeHtml(status)}" type="button">${record.receipt_submitted_at ? 'Review Receipt' : 'Verify &amp; Process'}</button>`))
                 : '';
 
             const officialName = String(record.verified_by || record.processor || '').trim();
@@ -3387,7 +3614,7 @@
                     : `<span class="doc-proc-muted">Expired</span>`;
             } else if (readyForDownload) {
                 processedHtml = officialName
-                    ? `<div class="doc-proc-cell"><span class="doc-proc-tag">Approved by</span><strong>${escapeHtml(officialName)}</strong></div>`
+                    ? `<div class="doc-proc-cell"><span class="doc-proc-tag">${isWalkIn ? 'Issued by' : 'Approved by'}</span><strong>${escapeHtml(officialName)}</strong></div>`
                     : `<span class="doc-proc-muted">Approved</span>`;
             } else if (isRejected) {
                 processedHtml = officialName
@@ -3397,7 +3624,8 @@
                 processedHtml = `<div class="doc-proc-cell"><span class="doc-proc-tag">Reviewed by</span><strong>${escapeHtml(officialName)}</strong></div>`;
             }
 
-            return `<div class="record-row doc-record-row" data-doc-id="${escapeHtml(record.id)}"><div class="doc-resident-cell"><strong>${escapeHtml(record.resident_name)}</strong></div><span class="doc-type-cell">${escapeHtml(record.document_type)}</span><time class="doc-date-cell">${escapeHtml(smartBarangayTime.formatDate(record.date_requested))}</time><div class="doc-status-cell"><em class="status ${statusClass}">${escapeHtml(statusLabel)}</em></div><div class="doc-by-cell">${processedHtml}</div><div class="doc-row-actions">${actions}</div></div>`;
+            const walkinBadgeHtml = isWalkIn ? '<span class="doc-walkin-badge">Walk-In</span>' : '';
+            return `<div class="record-row doc-record-row" data-doc-id="${escapeHtml(record.id)}"><div class="doc-resident-cell"><strong>${escapeHtml(record.resident_name)}</strong>${walkinBadgeHtml}</div><span class="doc-type-cell">${escapeHtml(record.document_type)}</span><time class="doc-date-cell">${escapeHtml(smartBarangayTime.formatDate(record.date_requested))}</time><div class="doc-status-cell"><em class="status ${statusClass}">${escapeHtml(statusLabel)}</em></div><div class="doc-by-cell">${processedHtml}</div><div class="doc-row-actions">${actions}</div></div>`;
         };
         const concernViewModal = document.querySelector('#concern-view-modal');
         const openConcernDetailModal = (record) => {
@@ -3543,6 +3771,12 @@
         document.querySelector('#concerns-month-filter')?.addEventListener('change', renderFilteredConcerns);
         document.querySelector('#concerns-year-filter')?.addEventListener('change', renderFilteredConcerns);
 
+        const matchesDocumentFilter = (record, filter) => {
+            if (filter === 'all') return true;
+            if (filter === 'Walk-In') return isWalkInDocument(record);
+            return getEffectiveDocStatus(record) === filter;
+        };
+
         const renderPageData = (section) => {
             const records = pageData[section] || [];
             if (section === 'Documents') {
@@ -3552,8 +3786,9 @@
                     if (el) el.textContent = count(key === 'total' ? 'all' : key[0].toUpperCase() + key.slice(1));
                 });
                 const activeFilter = document.querySelector('.filter-tabs[data-filter-target="documents"] button.current')?.dataset?.filter || 'all';
-                const visibleDocs = records.filter((record) => activeFilter === 'all' || getEffectiveDocStatus(record) === activeFilter);
+                const visibleDocs = records.filter((record) => matchesDocumentFilter(record, activeFilter));
                 document.querySelector('#documents-list').innerHTML = visibleDocs.length ? visibleDocs.map(renderDocumentRecord).join('') : '<div class="empty-state">No matching document requests.</div>';
+                lucide.createIcons();
             }
             if (section === 'Concerns') {
                 populateConcernYearOptions(records);
@@ -3567,7 +3802,10 @@
             tabs.querySelectorAll('button').forEach((tab) => tab.classList.remove('current')); button.classList.add('current');
             const section = tabs.dataset.filterTarget === 'documents' ? 'Documents' : 'Concerns';
             const records = pageData[section] || []; const filter = button.dataset.filter;
-            if (section === 'Documents') document.querySelector('#documents-list').innerHTML = records.filter((record) => filter === 'all' || getEffectiveDocStatus(record) === filter).map(renderDocumentRecord).join('') || '<div class="empty-state">No matching document requests.</div>';
+            if (section === 'Documents') {
+                document.querySelector('#documents-list').innerHTML = records.filter((record) => matchesDocumentFilter(record, filter)).map(renderDocumentRecord).join('') || '<div class="empty-state">No matching document requests.</div>';
+                lucide.createIcons();
+            }
             if (section === 'Concerns') {
                 const mSel = document.querySelector('#concerns-month-filter');
                 const ySel = document.querySelector('#concerns-year-filter');
@@ -3896,13 +4134,18 @@
                     const anySentLog = logs.find((l) => l && l.smtp_delivered);
                     const latestErrLog = logs.find((l) => l && l.smtp_error);
 
+                    const isWalkIn = isWalkInDocument(docRecord);
                     const heroHeading = step3Panel?.querySelector('.doc-released-hero h3');
                     if (heroHeading) {
-                        heroHeading.textContent = expiredNow ? 'Document Expired — Re-request Required' : 'Document Released to Resident';
+                        heroHeading.textContent = expiredNow
+                            ? 'Document Expired — Re-request Required'
+                            : (isWalkIn ? 'Walk-In Document Issued' : 'Document Released to Resident');
                         heroHeading.style.color = expiredNow ? '#DC2626' : '';
                     }
 
-                    let emailStatusBadge = `<span class="status pending" style="font-size:10.5px;">Not yet emailed</span>`;
+                    let emailStatusBadge = isWalkIn
+                        ? `<span class="status approved" style="font-size:10.5px;">Walk-In Over-the-Counter</span>`
+                        : `<span class="status pending" style="font-size:10.5px;">Not yet emailed</span>`;
                     if (pdfSentLog) {
                         emailStatusBadge = `<span class="status approved" style="font-size:10.5px;">✓ PDF Sent via Gmail</span>`;
                     } else if (anySentLog) {
@@ -3916,18 +4159,26 @@
                         : `<strong style="color:#059669;">Valid until ${escapeHtml(expiresDateStr)} (${escapeHtml(validityLabel)})</strong>`;
                     const availabilityBadge = expiredNow
                         ? `<span class="status rejected" style="font-size:10.5px;">Expired — Resident Must Request Again</span>`
-                        : `<span class="status approved" style="font-size:10.5px;">✓ Available to Resident</span>`;
+                        : `<span class="status approved" style="font-size:10.5px;">${isWalkIn ? '✓ Ready for Counter Download / Print' : '✓ Available to Resident'}</span>`;
+
+                    const paymentMethodStr = isWalkIn
+                        ? (docRecord.payment_method || (isFreeDoc ? 'Walk-In (FREE)' : 'Walk-In (Cash)'))
+                        : (docRecord.payment_method || (isFreeDoc ? 'FREE' : 'Online Payment'));
 
                     summaryGrid.innerHTML = `
                         <div><small>Resident / Recipient</small><strong>${escapeHtml(docRecord.resident_name || '—')}</strong></div>
                         <div><small>Document Type</small><strong style="color:#1D4ED8;">${escapeHtml(docRecord.document_type || '—')}</strong></div>
-                        <div><small>Resident Email</small><strong style="word-break:break-all;">${escapeHtml(resEmail || 'No email on record')}</strong></div>
-                        <div><small>Email PDF Delivery</small>${emailStatusBadge}</div>
-                        <div><small>Transaction Ref</small><strong style="font-family:monospace;">${escapeHtml(txRefVal)}</strong></div>
+                        <div><small>${isWalkIn ? 'Request Channel' : 'Resident Email'}</small><strong style="word-break:break-all;">${escapeHtml(isWalkIn ? 'Walk-In (Over-the-Counter)' : (resEmail || 'No email on record'))}</strong></div>
+                        <div><small>${isWalkIn ? 'Payment Method' : 'Email PDF Delivery'}</small>${isWalkIn ? `<strong>${escapeHtml(paymentMethodStr)}</strong>` : emailStatusBadge}</div>
+                        <div><small>${isWalkIn ? 'O.R. / Reference No.' : 'Transaction Ref'}</small><strong style="font-family:monospace;">${escapeHtml(txRefVal)}</strong></div>
                         <div><small>Fixed Document Fee</small><strong style="color:#059669;">${escapeHtml(feeDisplayStr)}</strong></div>
                         <div><small>Document Validity</small>${validityHtml}</div>
-                        <div><small>Download / App Access</small>${availabilityBadge}</div>
+                        <div><small>Document Status</small>${availabilityBadge}</div>
                     `;
+                    const backStep2Btn = document.querySelector('#doc-back-to-step2-btn');
+                    if (backStep2Btn) {
+                        backStep2Btn.style.display = isWalkIn ? 'none' : '';
+                    }
                     const step3PdfBtn = document.querySelector('#doc-step3-download-pdf-btn');
                     if (step3PdfBtn) {
                         step3PdfBtn.disabled = expiredNow;
@@ -3973,12 +4224,13 @@
 
                 const setDocWizardStep = (stepNum) => {
                     const s = Number(stepNum) || 1;
+                    const isWalkIn = isWalkInDocument(docRecord);
                     const mainHeading = document.querySelector('#status-modal-main-heading');
                     const headIcon = document.querySelector('#status-modal-head-icon');
                     const stepperEl = document.querySelector('#doc-wizard-stepper');
                     if (mainHeading) mainHeading.style.display = s === 2 ? 'none' : 'flex';
                     if (headIcon) headIcon.style.display = 'flex';
-                    if (stepperEl) stepperEl.style.display = s === 2 ? 'none' : 'flex';
+                    if (stepperEl) stepperEl.style.display = (s === 2 || isWalkIn) ? 'none' : 'flex';
 
                     if (step1Panel) step1Panel.style.display = s === 1 ? 'block' : 'none';
                     if (step2Panel) step2Panel.style.display = s === 2 ? 'block' : 'none';
@@ -3988,7 +4240,9 @@
                     const titles = {
                         1: ['Step 1: Automated Document Verification', 'Verify resident registration and requirements before proceeding to payment.'],
                         2: ['Step 2. Payment Verification', 'Review the resident\'s payment receipt.'],
-                        3: ['Step 3: Document Released to Resident', 'This requested document is already released and accessible to the resident.']
+                        3: isWalkIn
+                            ? ['Walk-In Document Details', 'Issued directly over the counter with walk-in payment — ready for download or printing.']
+                            : ['Step 3: Document Released to Resident', 'This requested document is already released and accessible to the resident.']
                     };
                     document.querySelector('#status-modal-title').textContent = titles[s][0];
                     document.querySelector('#status-modal-subtitle').textContent = titles[s][1];
@@ -4725,27 +4979,421 @@
                 }
             }
         });
+        const downloadDocumentPdfFile = async (docId, fallbackFilename = '') => {
+            const response = await fetch(`/api/documents/${encodeURIComponent(docId)}/certificate.pdf?download=1&_t=${Date.now()}`);
+            if (!response.ok) {
+                let errMsg = 'Certificate could not be generated';
+                try {
+                    const result = await response.json();
+                    if (result?.error) errMsg = result.error;
+                } catch {}
+                throw new Error(errMsg);
+            }
+            const disposition = response.headers.get('Content-Disposition') || '';
+            const fnMatch = disposition.match(/filename="?([^"]+)"?/i);
+            const filename = (fnMatch && fnMatch[1]) || fallbackFilename || `smartbarangay-certificate-${docId}.pdf`;
+            const blob = await response.blob();
+            const downloadUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(downloadUrl), 1500);
+            return filename;
+        };
+
         document.addEventListener('click', async (event) => {
             const button = event.target.closest('.certificate-download');
             if (!button || button.disabled) return;
+            const prevHtml = button.innerHTML;
+            button.disabled = true;
             try {
-                const response = await fetch(`/api/documents/${encodeURIComponent(button.dataset.id)}/certificate.pdf?download=1&_t=${Date.now()}`);
-                if (!response.ok) {
-                    const result = await response.json();
-                    throw new Error(result.error || 'Certificate could not be generated');
-                }
-                const blob = await response.blob();
-                const downloadUrl = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = downloadUrl;
-                link.download = `smartbarangay-certificate-${button.dataset.id}.pdf`;
-                link.click();
-                URL.revokeObjectURL(downloadUrl);
+                await downloadDocumentPdfFile(button.dataset.id);
                 showToast('Certificate PDF downloaded');
             } catch (error) {
                 showToast(error.message || 'Could not download certificate');
+            } finally {
+                button.disabled = false;
+                button.innerHTML = prevHtml;
+                lucide.createIcons();
             }
         });
+
+        // =========================================================================
+        // Walk-In Document Request Controller (Direct Approval + Instant PDF)
+        // =========================================================================
+        const walkinModal = document.querySelector('#walkin-doc-modal');
+        const walkinForm = document.querySelector('#walkin-doc-form');
+        const walkinSuccessPanel = document.querySelector('#walkin-success-panel');
+        const walkinSearchInput = document.querySelector('#walkin-resident-search');
+        const walkinSearchClearBtn = document.querySelector('#walkin-search-clear-btn');
+        const walkinDropdown = document.querySelector('#walkin-resident-dropdown');
+        const walkinMatchedBanner = document.querySelector('#walkin-matched-banner');
+        const walkinMatchedText = document.querySelector('#walkin-matched-text');
+        const walkinDocTypeInput = document.querySelector('#walkin-doc-type-input');
+        let lastIssuedWalkInDoc = null;
+
+        const normalizeWalkInCivilStatus = (raw) => {
+            const val = String(raw || '').trim().toLowerCase();
+            if (!val) return '';
+            if (val.includes('single')) return 'Single';
+            if (val.includes('married')) return 'Married';
+            if (val.includes('live')) return 'Live-in';
+            if (val.includes('widow')) return 'Widowed';
+            if (val.includes('separat')) return 'Separated';
+            if (val.includes('divorc')) return 'Divorced';
+            return '';
+        };
+
+        const normalizeWalkInGender = (raw) => {
+            const val = String(raw || '').trim().toLowerCase();
+            if (val === 'male' || val === 'm') return 'Male';
+            if (val === 'female' || val === 'f') return 'Female';
+            if (val === 'other') return 'Other';
+            return '';
+        };
+
+        const computeAgeFromIsoDate = (isoStr) => {
+            const m = String(isoStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m) return '';
+            const birthYear = Number(m[1]);
+            const birthMonth = Number(m[2]);
+            const birthDay = Number(m[3]);
+            const now = new Date();
+            let age = now.getFullYear() - birthYear;
+            const monthDiff = (now.getMonth() + 1) - birthMonth;
+            if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birthDay)) age -= 1;
+            return (age >= 1 && age <= 120) ? String(age) : '';
+        };
+
+        const applyWalkInResidentSelection = (res) => {
+            if (!res) return;
+            const setVal = (sel, val) => {
+                const el = document.querySelector(sel);
+                if (el) el.value = val ?? '';
+            };
+            const dobIso = String(res.date_of_birth || '').trim().slice(0, 10);
+            const dobClean = /^\d{4}-\d{2}-\d{2}$/.test(dobIso) ? dobIso : '';
+            const ageVal = res.age || computeAgeFromIsoDate(dobClean);
+
+            setVal('#walkin-resident-name', res.full_name || '');
+            setVal('#walkin-resident-address', res.address || '');
+            setVal('#walkin-resident-dob', dobClean);
+            setVal('#walkin-resident-age', ageVal || '');
+            setVal('#walkin-resident-gender', normalizeWalkInGender(res.gender));
+            setVal('#walkin-resident-civil', normalizeWalkInCivilStatus(res.marital_status));
+            setVal('#walkin-resident-pob', res.place_of_birth || 'Ormoc City');
+            setVal('#walkin-resident-contact', res.phone || '');
+            setVal('#walkin-resident-email', res.email || '');
+
+            if (walkinSearchInput) walkinSearchInput.value = res.full_name || '';
+            if (walkinSearchClearBtn) walkinSearchClearBtn.hidden = false;
+            if (walkinDropdown) walkinDropdown.hidden = true;
+            if (walkinMatchedBanner && walkinMatchedText) {
+                const metaBits = [
+                    res.resident_id || res.household || 'Registered Resident',
+                    res.status || 'Active',
+                    ageVal ? `${ageVal} yrs` : '',
+                    res.gender || ''
+                ].filter(Boolean).join(' · ');
+                walkinMatchedText.innerHTML = `✓ Auto-filled from Registry: <strong>${escapeHtml(res.full_name || '')}</strong> <span style="opacity:0.85;">(${escapeHtml(metaBits)})</span>`;
+                walkinMatchedBanner.hidden = false;
+            }
+        };
+
+        const clearWalkInResidentFields = (keepSearch = false) => {
+            ['#walkin-resident-name', '#walkin-resident-address', '#walkin-resident-dob', '#walkin-resident-age', '#walkin-resident-gender', '#walkin-resident-civil', '#walkin-resident-pob', '#walkin-resident-contact', '#walkin-resident-email'].forEach((sel) => {
+                const el = document.querySelector(sel);
+                if (el) el.value = '';
+            });
+            if (!keepSearch && walkinSearchInput) walkinSearchInput.value = '';
+            if (!keepSearch && walkinSearchClearBtn) walkinSearchClearBtn.hidden = true;
+            if (walkinMatchedBanner) walkinMatchedBanner.hidden = true;
+        };
+
+        const renderWalkInResidentDropdown = (queryStr = '') => {
+            if (!walkinDropdown) return;
+            const list = typeof getActiveResidents === 'function' ? getActiveResidents() : (residentData || []);
+            const q = String(queryStr || '').trim().toLowerCase();
+            const matches = list.filter((r) => {
+                if (!q) return true;
+                const haystack = `${r.full_name || ''} ${r.resident_id || ''} ${r.address || ''} ${r.household || ''} ${r.phone || ''}`.toLowerCase();
+                return haystack.includes(q);
+            }).slice(0, 10);
+
+            if (!matches.length) {
+                walkinDropdown.innerHTML = `<div style="padding: 11px 14px; font-size: 12px; color: #64748B;">No matching registered resident found. You can still type the resident's information manually below.</div>`;
+                walkinDropdown.hidden = false;
+                return;
+            }
+
+            walkinDropdown.innerHTML = matches.map((r) => {
+                const isVer = String(r.status || '').toLowerCase() === 'verified';
+                const pillCls = isVer ? 'verified' : 'pending';
+                const details = [r.resident_id || r.household, r.address, r.age ? `${r.age} yrs` : '', r.gender].filter(Boolean).join(' · ');
+                return `<button type="button" class="walkin-resident-option" data-walkin-res-id="${escapeHtml(r.id)}"><div class="walkin-res-opt-main"><strong>${escapeHtml(r.full_name || 'Resident')}</strong><small>${escapeHtml(details || 'Barangay Resident')}</small></div><span class="walkin-res-opt-pill ${pillCls}">${escapeHtml(r.status || 'Active')}</span></button>`;
+            }).join('');
+            walkinDropdown.hidden = false;
+        };
+
+        const selectWalkInDocType = (docType) => {
+            const chosen = documentCategoriesConfig[docType] ? docType : 'Barangay Clearance';
+            const config = documentCategoriesConfig[chosen];
+            const policy = getDocumentPolicy(chosen);
+            const isFree = policy.fee === 0;
+            const isBiz = chosen === 'Business Clearance';
+
+            if (walkinDocTypeInput) walkinDocTypeInput.value = chosen;
+            document.querySelectorAll('#walkin-doc-cards [data-walkin-doc]').forEach((card) => {
+                card.classList.toggle('active', card.dataset.walkinDoc === chosen);
+            });
+
+            const validityHint = document.querySelector('#walkin-validity-hint');
+            if (validityHint) validityHint.textContent = `Valid for ${policy.validityLabel} from issuance`;
+
+            const feeDisplay = document.querySelector('#walkin-fee-display');
+            if (feeDisplay) feeDisplay.textContent = isFree ? 'FREE (₱0.00)' : `₱${policy.fee.toFixed(2)}`;
+
+            const payDesc = document.querySelector('#walkin-pay-desc');
+            if (payDesc) {
+                payDesc.textContent = isFree
+                    ? 'Certificate of Indigency is FREE — direct counter issuance with instant PDF download'
+                    : 'Paid directly at the Barangay Hall — skips online receipt verification';
+            }
+
+            const paySelect = document.querySelector('#walkin-payment-method');
+            if (paySelect) {
+                if (isFree) {
+                    paySelect.innerHTML = '<option value="Walk-In (FREE)">FREE — No Payment Required</option>';
+                    paySelect.value = 'Walk-In (FREE)';
+                } else {
+                    const prev = paySelect.value;
+                    paySelect.innerHTML = `
+                        <option value="Walk-In (Cash)">Cash (Over-the-Counter)</option>
+                        <option value="Walk-In (GCash)">GCash (Over-the-Counter)</option>
+                        <option value="Walk-In (Maya)">Maya (Over-the-Counter)</option>
+                    `;
+                    if (['Walk-In (Cash)', 'Walk-In (GCash)', 'Walk-In (Maya)'].includes(prev)) {
+                        paySelect.value = prev;
+                    }
+                }
+            }
+
+            const bizFields = document.querySelector('#walkin-business-fields');
+            const bizName = document.querySelector('#walkin-business-name');
+            const bizAddr = document.querySelector('#walkin-business-address');
+            const resAddr = document.querySelector('#walkin-resident-address');
+            if (bizFields) bizFields.hidden = !isBiz;
+            if (bizName) bizName.required = isBiz;
+            if (bizAddr) bizAddr.required = isBiz;
+            if (resAddr) resAddr.required = !isBiz;
+
+            const purposeLabel = document.querySelector('#walkin-purpose-label');
+            const purposeInput = document.querySelector('#walkin-purpose');
+            if (purposeLabel) {
+                purposeLabel.innerHTML = isBiz
+                    ? 'Nature of Business / Purpose'
+                    : 'Purpose <span class="req">*</span>';
+            }
+            if (purposeInput) {
+                purposeInput.required = !isBiz;
+                purposeInput.placeholder = config.purposePlaceholder || 'Reason for the document request';
+            }
+
+            const chipsWrap = document.querySelector('#walkin-purpose-chips');
+            if (chipsWrap) {
+                const suggestions = (config.purposes || []).slice(0, 5);
+                chipsWrap.innerHTML = suggestions.map((p) => `<button type="button" class="walkin-purpose-chip" data-walkin-purpose="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('');
+            }
+        };
+
+        const openWalkInModal = () => {
+            if (!walkinModal || !walkinForm) return;
+            walkinForm.reset();
+            clearWalkInResidentFields(false);
+            if (walkinDropdown) walkinDropdown.hidden = true;
+            if (walkinSuccessPanel) walkinSuccessPanel.hidden = true;
+            walkinForm.hidden = false;
+            lastIssuedWalkInDoc = null;
+            selectWalkInDocType('Barangay Clearance');
+            walkinModal.hidden = false;
+            if ((!residentData || residentData.length === 0) && typeof loadResidents === 'function') {
+                loadResidents();
+            }
+            lucide.createIcons();
+            setTimeout(() => walkinSearchInput?.focus(), 60);
+        };
+
+        document.querySelector('#open-walkin-doc-btn')?.addEventListener('click', openWalkInModal);
+        document.querySelectorAll('.walkin-close').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (walkinModal) walkinModal.hidden = true;
+            });
+        });
+        walkinModal?.addEventListener('click', (event) => {
+            if (event.target === walkinModal) walkinModal.hidden = true;
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && walkinModal && !walkinModal.hidden) {
+                walkinModal.hidden = true;
+            }
+        });
+
+        walkinSearchInput?.addEventListener('focus', () => {
+            renderWalkInResidentDropdown(walkinSearchInput.value);
+        });
+        walkinSearchInput?.addEventListener('input', () => {
+            if (walkinSearchClearBtn) walkinSearchClearBtn.hidden = !walkinSearchInput.value.trim();
+            renderWalkInResidentDropdown(walkinSearchInput.value);
+        });
+        walkinSearchClearBtn?.addEventListener('click', () => {
+            walkinSearchInput.value = '';
+            walkinSearchClearBtn.hidden = true;
+            renderWalkInResidentDropdown('');
+            walkinSearchInput.focus();
+        });
+        document.querySelector('#walkin-clear-resident-btn')?.addEventListener('click', () => {
+            clearWalkInResidentFields(false);
+            walkinSearchInput?.focus();
+        });
+        walkinDropdown?.addEventListener('click', (event) => {
+            const opt = event.target.closest('[data-walkin-res-id]');
+            if (!opt) return;
+            const res = (residentData || []).find((r) => String(r.id) === String(opt.dataset.walkinResId));
+            if (res) applyWalkInResidentSelection(res);
+        });
+        document.addEventListener('click', (event) => {
+            if (walkinDropdown && !walkinDropdown.hidden && !event.target.closest('.walkin-search-wrap')) {
+                walkinDropdown.hidden = true;
+            }
+        });
+
+        document.querySelector('#walkin-resident-dob')?.addEventListener('change', (event) => {
+            const computed = computeAgeFromIsoDate(event.target.value);
+            const ageInput = document.querySelector('#walkin-resident-age');
+            if (computed && ageInput) ageInput.value = computed;
+        });
+
+        document.querySelector('#walkin-doc-cards')?.addEventListener('click', (event) => {
+            const card = event.target.closest('[data-walkin-doc]');
+            if (!card) return;
+            selectWalkInDocType(card.dataset.walkinDoc);
+        });
+
+        document.querySelector('#walkin-purpose-chips')?.addEventListener('click', (event) => {
+            const chip = event.target.closest('[data-walkin-purpose]');
+            if (!chip) return;
+            const purposeInput = document.querySelector('#walkin-purpose');
+            if (purposeInput) {
+                purposeInput.value = chip.dataset.walkinPurpose;
+                purposeInput.focus();
+            }
+        });
+
+        document.querySelector('#walkin-another-btn')?.addEventListener('click', () => {
+            openWalkInModal();
+        });
+        document.querySelector('#walkin-preview-pdf-btn')?.addEventListener('click', () => {
+            if (!lastIssuedWalkInDoc?.id) return;
+            window.open(`/api/documents/${encodeURIComponent(lastIssuedWalkInDoc.id)}/pdf?_t=${Date.now()}`, '_blank', 'noopener');
+        });
+        document.querySelector('#walkin-download-again-btn')?.addEventListener('click', async () => {
+            if (!lastIssuedWalkInDoc?.id) return;
+            try {
+                await downloadDocumentPdfFile(lastIssuedWalkInDoc.id);
+                showToast('Walk-in PDF downloaded');
+            } catch (err) {
+                showToast(err.message || 'Could not download PDF');
+            }
+        });
+
+        walkinForm?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const submitBtn = document.querySelector('#walkin-submit-btn');
+            const submitSpan = submitBtn?.querySelector('span');
+            const origText = submitSpan ? submitSpan.textContent : 'Issue & Download PDF';
+            const fd = new FormData(walkinForm);
+            const payload = {
+                document_type: String(fd.get('document_type') || 'Barangay Clearance').trim(),
+                resident_name: String(fd.get('resident_name') || '').trim(),
+                applicant_address: String(fd.get('applicant_address') || '').trim(),
+                applicant_date_of_birth: String(fd.get('applicant_date_of_birth') || '').trim(),
+                applicant_age: String(fd.get('applicant_age') || '').trim(),
+                applicant_gender: String(fd.get('applicant_gender') || '').trim(),
+                applicant_civil_status: String(fd.get('applicant_civil_status') || '').trim(),
+                applicant_place_of_birth: String(fd.get('applicant_place_of_birth') || '').trim(),
+                applicant_contact: String(fd.get('applicant_contact') || '').trim(),
+                resident_email: String(fd.get('resident_email') || '').trim(),
+                business_name: String(fd.get('business_name') || '').trim(),
+                business_address: String(fd.get('business_address') || '').trim(),
+                purpose: String(fd.get('purpose') || '').trim(),
+                payment_method: String(fd.get('payment_method') || 'Walk-In (Cash)').trim(),
+                or_number: String(fd.get('or_number') || '').trim(),
+            };
+
+            if (submitBtn) submitBtn.disabled = true;
+            if (submitSpan) submitSpan.textContent = 'Issuing & Generating PDF...';
+
+            try {
+                const resp = await fetch('/api/documents/walk-in', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const res = await resp.json();
+                if (!resp.ok) throw new Error(res.error || 'Could not issue walk-in document');
+
+                const issuedDoc = res.data || {};
+                lastIssuedWalkInDoc = issuedDoc;
+                const policy = getDocumentPolicy(issuedDoc.document_type);
+                const feeLabel = policy.fee === 0 ? 'FREE (₱0.00)' : `₱${policy.fee.toFixed(2)}`;
+                const validUntil = issuedDoc.expires_at ? smartBarangayTime.formatDate(issuedDoc.expires_at) : `Valid for ${policy.validityLabel}`;
+
+                const successGrid = document.querySelector('#walkin-success-grid');
+                if (successGrid) {
+                    successGrid.innerHTML = `
+                        <div><small>Resident / Recipient</small><strong>${escapeHtml(issuedDoc.resident_name || payload.resident_name)}</strong></div>
+                        <div><small>Document Type</small><strong style="color:#1D4ED8;">${escapeHtml(issuedDoc.document_type || payload.document_type)}</strong></div>
+                        <div><small>Request Channel</small><strong>Walk-In (Over-the-Counter)</strong></div>
+                        <div><small>O.R. / Reference No.</small><strong style="font-family:monospace;">${escapeHtml(issuedDoc.tx_ref || issuedDoc.request_id || '—')}</strong></div>
+                        <div><small>Walk-In Payment</small><strong style="color:#059669;">${escapeHtml(feeLabel)} · ${escapeHtml(issuedDoc.payment_method || payload.payment_method)}</strong></div>
+                        <div><small>Document Validity</small><strong style="color:#059669;">Valid until ${escapeHtml(validUntil)}</strong></div>
+                        <div><small>Issued By</small><strong>${escapeHtml(issuedDoc.verified_by || issuedDoc.processor || 'Barangay Official')}</strong></div>
+                        <div><small>Status</small><span class="status approved" style="font-size:10.5px;">✓ Approved &amp; Ready</span></div>
+                    `;
+                }
+
+                walkinForm.hidden = true;
+                if (walkinSuccessPanel) walkinSuccessPanel.hidden = false;
+                lucide.createIcons();
+
+                // Refresh Document Processing table & dashboard counters
+                delete pageData.Documents;
+                await loadPageData('Documents');
+                await loadDashboard();
+                await loadOfficialDashboard();
+
+                // Trigger instant PDF download immediately!
+                if (issuedDoc.id) {
+                    try {
+                        await downloadDocumentPdfFile(issuedDoc.id);
+                        showToast(`Walk-in ${issuedDoc.document_type} issued & PDF downloaded!`);
+                    } catch {
+                        showToast(`Walk-in ${issuedDoc.document_type} issued! Click "Download PDF" to save.`);
+                    }
+                } else {
+                    showToast(`Walk-in ${issuedDoc.document_type} issued successfully!`);
+                }
+            } catch (err) {
+                showToast(err.message || 'Could not process walk-in document request');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+                if (submitSpan) submitSpan.textContent = origText;
+            }
+        });
+
         document.querySelectorAll('.workflow-close').forEach((button) => button.addEventListener('click', () => workflowModal.hidden = true));
         document.querySelectorAll('.status-close, .status-close-btn').forEach((btn) => btn.addEventListener('click', () => document.querySelector('#status-modal').hidden = true));
         document.querySelector('[data-action="new-document"]')?.addEventListener('click', () => openWorkflow('document'));

@@ -8454,7 +8454,7 @@ body:not(.theme-light) .brand-secondary-desc {
    ========================================================================= */
 .doc-table-head {
     display: grid;
-    grid-template-columns: minmax(160px, 1.35fr) minmax(145px, 1.1fr) minmax(115px, 0.85fr) minmax(150px, 1.05fr) minmax(165px, 1.25fr) minmax(135px, auto);
+    grid-template-columns: minmax(160px, 1.35fr) minmax(140px, 1.05fr) minmax(110px, 0.8fr) minmax(155px, 1.1fr) minmax(155px, 1.15fr) minmax(225px, auto);
     align-items: center;
     gap: 14px;
     padding: 11px 22px;
@@ -8473,17 +8473,41 @@ body:not(.theme-light) .brand-secondary-desc {
 }
 
 .record-row.doc-record-row {
-    grid-template-columns: minmax(160px, 1.35fr) minmax(145px, 1.1fr) minmax(115px, 0.85fr) minmax(150px, 1.05fr) minmax(165px, 1.25fr) minmax(135px, auto);
+    grid-template-columns: minmax(160px, 1.35fr) minmax(140px, 1.05fr) minmax(110px, 0.8fr) minmax(155px, 1.1fr) minmax(155px, 1.15fr) minmax(225px, auto);
     gap: 14px;
     padding: 14px 22px;
     min-height: 62px;
     align-items: center;
 }
 
+.doc-resident-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 0;
+}
+
 .doc-resident-cell strong {
     font-size: 13.5px;
     font-weight: 700;
     color: #0B2545;
+}
+
+.doc-walkin-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #EEF2FF;
+    border: 1px solid #C7D2FE;
+    color: #3730A3;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.5;
 }
 
 .doc-type-cell {
@@ -8562,7 +8586,31 @@ body:not(.theme-light) .brand-secondary-desc {
     white-space: nowrap;
 }
 
-@media (max-width: 1060px) {
+.doc-row-actions .certificate-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 8px;
+    border: 1px solid #10B981;
+    background: #ECFDF5;
+    color: #047857;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.doc-row-actions .certificate-download:hover {
+    background: #059669;
+    border-color: #059669;
+    color: #FFFFFF;
+}
+
+.doc-row-actions .certificate-download svg {
+    width: 13.5px;
+    height: 13.5px;
+}
+
+@media (max-width: 1140px) {
     .doc-table-head {
         display: none;
     }
@@ -11080,4 +11128,571 @@ html, body { max-width: 100%; overflow-x: clip; -webkit-text-size-adjust: 100%; 
     }
     #resident-rows tr, #official-rows tr { margin: 0 !important; align-content: space-between !important; }
     #resident-rows tr:has(.empty-state), #official-rows tr:has(.empty-state) { grid-column: 1 / -1; }
+}
+
+/* =========================================================================
+   Walk-In Document Request (Direct Over-the-Counter Issuance & PDF Download)
+   ========================================================================= */
+.walkin-open-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0B2545 0%, #1D4ED8 100%);
+    color: #FFFFFF;
+    border: none;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(29, 78, 216, 0.22);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    white-space: nowrap;
+}
+
+.walkin-open-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(29, 78, 216, 0.30);
+    filter: brightness(1.05);
+}
+
+.walkin-open-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.walkin-modal-card {
+    max-width: 720px;
+    width: 96%;
+    max-height: 92vh;
+    overflow-y: auto;
+    padding: 24px 26px;
+}
+
+.walkin-head-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
+    border: 1px solid #BFDBFE;
+    color: #1D4ED8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.walkin-head-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+.walkin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 14px;
+}
+
+.walkin-section {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.walkin-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.walkin-section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #0B2545;
+    letter-spacing: -0.01em;
+}
+
+.walkin-step-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #1D4ED8;
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.walkin-section-hint {
+    font-size: 11.5px;
+    color: #64748B;
+    font-weight: 500;
+}
+
+.walkin-search-wrap {
+    position: relative;
+}
+
+.walkin-search-input-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.walkin-search-input-box svg {
+    position: absolute;
+    left: 12px;
+    width: 15px;
+    height: 15px;
+    color: #64748B;
+    pointer-events: none;
+}
+
+.walkin-search-input-box input {
+    width: 100%;
+    height: 40px;
+    padding: 0 36px 0 36px;
+    border-radius: 9px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    font-size: 13px;
+    color: #0F172A;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.walkin-search-input-box input:focus {
+    outline: none;
+    border-color: #2563EB;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.walkin-search-clear {
+    position: absolute;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: #F1F5F9;
+    color: #475569;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.walkin-search-clear:hover {
+    background: #E2E8F0;
+    color: #0F172A;
+}
+
+.walkin-resident-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    max-height: 230px;
+    overflow-y: auto;
+    z-index: 40;
+}
+
+.walkin-resident-option {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    border-bottom: 1px solid #F1F5F9;
+    transition: background 0.12s ease;
+}
+
+.walkin-resident-option:last-child {
+    border-bottom: none;
+}
+
+.walkin-resident-option:hover {
+    background: #EFF6FF;
+}
+
+.walkin-res-opt-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.walkin-res-opt-main strong {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0B2545;
+}
+
+.walkin-res-opt-main small {
+    font-size: 11.5px;
+    color: #64748B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.walkin-res-opt-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.walkin-res-opt-pill.verified {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.walkin-res-opt-pill.pending {
+    background: #FEF3C7;
+    color: #92400E;
+}
+
+.walkin-matched-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    font-size: 12px;
+}
+
+.walkin-matched-banner strong {
+    color: #064E3B;
+}
+
+.walkin-matched-banner button {
+    border: 1px solid #6EE7B7;
+    background: #FFFFFF;
+    color: #047857;
+    border-radius: 7px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.walkin-matched-banner button:hover {
+    background: #D1FAE5;
+}
+
+.walkin-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+}
+
+.walkin-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+}
+
+.walkin-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin: 0;
+}
+
+.walkin-field .req {
+    color: #DC2626;
+}
+
+.walkin-field input,
+.walkin-field select {
+    width: 100%;
+    height: 38px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    font-size: 13px;
+    font-weight: 500;
+    color: #0F172A;
+}
+
+.walkin-field input:focus,
+.walkin-field select:focus {
+    outline: none;
+    border-color: #2563EB;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.walkin-doc-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.walkin-doc-card {
+    text-align: left;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 10px;
+    background: #FFFFFF;
+    padding: 11px 13px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.walkin-doc-card:hover {
+    border-color: #93C5FD;
+    background: #F8FAFC;
+}
+
+.walkin-doc-card.active {
+    border-color: #1D4ED8;
+    background: #EFF6FF;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+}
+
+.walkin-doc-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.walkin-doc-card-top strong {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0B2545;
+}
+
+.walkin-doc-fee-tag {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #DBEAFE;
+    color: #1E40AF;
+    white-space: nowrap;
+}
+
+.walkin-doc-fee-tag.free {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.walkin-doc-card small {
+    font-size: 11.5px;
+    color: #64748B;
+}
+
+.walkin-purpose-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.walkin-purpose-chip {
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #334155;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.walkin-purpose-chip:hover {
+    border-color: #2563EB;
+    color: #1D4ED8;
+    background: #EFF6FF;
+}
+
+.walkin-pay-banner {
+    background: linear-gradient(135deg, #ECFDF5 0%, #EFF6FF 100%);
+    border: 1.5px solid #A7F3D0;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.walkin-pay-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.walkin-pay-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.walkin-pay-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #059669;
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.walkin-pay-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.walkin-pay-title strong {
+    display: block;
+    font-size: 13px;
+    color: #064E3B;
+}
+
+.walkin-pay-title small {
+    display: block;
+    font-size: 11.5px;
+    color: #047857;
+}
+
+.walkin-pay-amount {
+    text-align: right;
+}
+
+.walkin-pay-amount span {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #047857;
+}
+
+.walkin-pay-amount strong {
+    font-size: 22px;
+    font-weight: 800;
+    color: #065F46;
+}
+
+.walkin-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 6px;
+    border-top: 1px solid #E2E8F0;
+    flex-wrap: wrap;
+}
+
+.walkin-footer-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #047857;
+    font-weight: 600;
+}
+
+.walkin-footer-note svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.walkin-footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.walkin-submit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 9px;
+    border: none;
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.walkin-submit-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.05);
+}
+
+.walkin-submit-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.walkin-submit-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+@media (max-width: 640px) {
+    .walkin-grid-2,
+    .walkin-grid-3,
+    .walkin-doc-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .walkin-modal-card {
+        padding: 18px 16px;
+    }
+    .walkin-footer-actions {
+        width: 100%;
+    }
+    .walkin-footer-actions > button {
+        flex: 1;
+        justify-content: center;
+    }
 }

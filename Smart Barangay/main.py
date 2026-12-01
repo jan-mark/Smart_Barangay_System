@@ -3513,6 +3513,224 @@ def create_document():
         return jsonify({"error": str(error)}), 502
 
 
+@app.post("/api/documents/walk-in")
+@module_required("Documents")
+def create_walkin_document():
+    payload = request.get_json(silent=True) or {}
+    document_type = str(payload.get("document_type", "")).strip()
+    if document_type not in DOCUMENT_TYPES:
+        return jsonify({"error": "Choose a valid document type"}), 400
+    try:
+        user = current_user()
+        if not user:
+            return jsonify({"error": "Authentication required"}), 401
+
+        resident_name = str(payload.get("resident_name") or payload.get("full_name") or "").strip()
+        if not resident_name:
+            return jsonify({"error": "Resident full name is required"}), 400
+
+        submitted_email = str(payload.get("resident_email") or payload.get("email") or "").strip()
+        matched_res = _find_matching_resident(resident_name, submitted_email) or {}
+
+        purpose = str(payload.get("purpose", "")).strip() or None
+        applicant_address = (
+            str(payload.get("applicant_address", payload.get("address", ""))).strip()
+            or str(matched_res.get("address") or "").strip()
+            or None
+        )
+        applicant_contact = (
+            str(payload.get("applicant_contact", payload.get("contact_number", ""))).strip()
+            or str(matched_res.get("phone") or "").strip()
+            or None
+        )
+        applicant_date_of_birth = (
+            str(payload.get("applicant_date_of_birth", payload.get("date_of_birth", ""))).strip()
+            or str(matched_res.get("date_of_birth") or "").strip()
+            or None
+        )
+        applicant_place_of_birth = (
+            str(payload.get("applicant_place_of_birth", payload.get("place_of_birth", ""))).strip()
+            or str(matched_res.get("place_of_birth") or "").strip()
+            or None
+        )
+        applicant_civil_status = (
+            str(payload.get("applicant_civil_status", payload.get("civil_status", ""))).strip()
+            or str(matched_res.get("marital_status") or matched_res.get("civil_status") or "").strip()
+            or None
+        )
+        applicant_gender = (
+            str(payload.get("applicant_gender", payload.get("gender", ""))).strip()
+            or str(matched_res.get("gender") or "").strip()
+            or None
+        )
+        raw_age = payload.get("applicant_age", payload.get("age"))
+        applicant_age = None
+        if raw_age not in (None, ""):
+            try:
+                parsed_age = int(str(raw_age).strip())
+                if 1 <= parsed_age <= 120:
+                    applicant_age = parsed_age
+            except (ValueError, TypeError):
+                return jsonify({"error": "Age must be a valid number between 1 and 120"}), 400
+        elif matched_res.get("age") not in (None, ""):
+            try:
+                applicant_age = int(matched_res["age"])
+            except (ValueError, TypeError):
+                applicant_age = None
+
+        business_name = str(payload.get("business_name", "")).strip() or None
+        business_address = str(payload.get("business_address", "")).strip() or None
+
+        if document_type == "Business Clearance":
+            if not business_name or not business_address:
+                return jsonify({"error": "Business name and business address are required for a Business Clearance"}), 400
+        else:
+            if not applicant_address:
+                return jsonify({"error": "Resident address is required"}), 400
+            if not purpose:
+                return jsonify({"error": "Purpose of the document request is required"}), 400
+
+        if applicant_date_of_birth:
+            try:
+                parsed_birth_date = date.fromisoformat(applicant_date_of_birth[:10])
+                applicant_date_of_birth = parsed_birth_date.isoformat()
+            except ValueError:
+                return jsonify({"error": "Date of birth must use a valid date"}), 400
+            if parsed_birth_date > manila_today():
+                return jsonify({"error": "Date of birth cannot be in the future"}), 400
+            if applicant_age is None:
+                applicant_age = _compute_age_from_dob(applicant_date_of_birth)
+
+        if purpose and len(purpose) > 500:
+            return jsonify({"error": "Purpose must be 500 characters or fewer"}), 400
+        for label, value, maximum in (
+            ("Address", applicant_address, 500),
+            ("Contact number", applicant_contact, 40),
+            ("Place of birth", applicant_place_of_birth, 180),
+            ("Business name", business_name, 180),
+            ("Business address", business_address, 500),
+        ):
+            if value and len(value) > maximum:
+                return jsonify({"error": f"{label} must be {maximum} characters or fewer"}), 400
+
+        resolved_email = (
+            submitted_email
+            or str(matched_res.get("email") or "").strip()
+            or supabase_repository._resolve_account_email(None, resident_name)
+        )
+
+        official_name = str(user.get("full_name") or user.get("email") or "Barangay Official").strip()
+        doc_policy = get_document_policy(document_type)
+        fixed_fee = float(doc_policy["fee"])
+        validity_months = int(doc_policy["validity_months"])
+        validity_label = str(doc_policy["validity_label"])
+        issued_date = manila_today()
+        expires_date = add_calendar_months(issued_date, validity_months)
+        now_iso = manila_now().isoformat()
+
+        or_number = str(payload.get("or_number") or "").strip()[:60] or None
+        raw_pay_method = str(payload.get("payment_method") or "").strip()
+        payment_method = "Walk-In (FREE)" if fixed_fee == 0 else (raw_pay_method or "Walk-In (Cash)")
+
+        fee_desc = "FREE (₱0.00)" if fixed_fee == 0 else f"₱{fixed_fee:.2f} via {payment_method}"
+        data: dict[str, object] = {
+            "document_type": document_type,
+            "resident_name": resident_name,
+            "requester_id": None,
+            "resident_email": resolved_email,
+            "purpose": purpose,
+            "applicant_address": applicant_address,
+            "applicant_contact": applicant_contact,
+            "applicant_date_of_birth": applicant_date_of_birth,
+            "applicant_place_of_birth": applicant_place_of_birth,
+            "applicant_civil_status": applicant_civil_status,
+            "applicant_gender": applicant_gender,
+            "applicant_age": applicant_age,
+            "business_name": business_name,
+            "business_address": business_address,
+            "date_requested": issued_date.isoformat(),
+            "status": "Approved",
+            "processor": official_name,
+            "is_walk_in": True,
+            "request_source": "Walk-In",
+            "or_number": or_number,
+            "amount_due": fixed_fee,
+            "amount_paid": fixed_fee,
+            "payment_status": "Verified",
+            "payment_method": payment_method,
+            "receipt_amount": fixed_fee,
+            "receipt_date": issued_date.isoformat(),
+            "verification_status": "Verified",
+            "checklist_summary": "Walk-In Over-the-Counter Verified",
+            "verified_by": official_name,
+            "verified_at": now_iso,
+            "issued_at": issued_date.isoformat(),
+            "expires_at": expires_date.isoformat(),
+            "validity_months": validity_months,
+            "validity_label": validity_label,
+            "action_performed": "Walk-In Issued & Paid Over-the-Counter",
+            "manual_checks": ["registration", "address_match", "completeness", "supporting_docs"],
+        }
+        if or_number:
+            data["tx_ref"] = or_number
+            data["receipt_ref_no"] = or_number
+            data["transaction_history"] = [
+                {
+                    "timestamp": now_iso,
+                    "actor": official_name,
+                    "event": "Walk-In Document Issued & Approved",
+                    "details": f"Direct over-the-counter issuance for {resident_name} ({document_type}) · {fee_desc} · O.R. #{or_number}.",
+                }
+            ]
+
+        created = supabase_repository.insert_row("documents", data)
+        doc_id = created.get("id")
+        if not or_number and doc_id is not None:
+            id_num = abs(int(doc_id))
+            auto_ref = (
+                f"WALKIN-OFF-{id_num % 10000:04d}"
+                if OfflineSyncStore.is_local_temp_id(doc_id)
+                else f"WALKIN-SB-{issued_date.year}-{id_num:04d}"
+            )
+            tx_history = [
+                {
+                    "timestamp": now_iso,
+                    "actor": official_name,
+                    "event": "Walk-In Document Issued & Approved",
+                    "details": f"Direct over-the-counter issuance for {resident_name} ({document_type}) · {fee_desc} · Ref: {auto_ref}.",
+                }
+            ]
+            created = supabase_repository.update_row(
+                "documents",
+                doc_id,
+                {
+                    "tx_ref": auto_ref,
+                    "receipt_ref_no": auto_ref,
+                    "transaction_history": tx_history,
+                },
+            )
+
+        record_audit_log(
+            "WALKIN_DOCUMENT_ISSUED",
+            "Documents",
+            f"Walk-In Issued: {document_type} #{doc_id} for {resident_name} ({fee_desc}, Ref: {created.get('tx_ref') or 'N/A'}).",
+            severity="info",
+            actor=user,
+        )
+        return jsonify(
+            {
+                "data": created,
+                "pdf_url": f"/api/documents/{doc_id}/certificate.pdf?download=1",
+                "preview_url": f"/api/documents/{doc_id}/pdf",
+            }
+        ), 201
+    except RepositoryConfigurationError as error:
+        return jsonify({"error": str(error), "configured": False}), 503
+    except Exception as error:
+        app.logger.exception("Could not create walk-in document request")
+        return jsonify({"error": str(error)}), 502
+
+
 def _resolve_resident_email(doc: dict) -> str:
     for email_key in ("resident_email", "email", "applicant_email", "requester_email", "contact_email"):
         cur = str(doc.get(email_key) or "").strip()
@@ -4158,8 +4376,8 @@ def _certificate_pdf(document: dict) -> bytes:
         matched_res.get("birthdate"),
     )
     dob_label = text(_format_dob_label(raw_dob), "N/A")
-    age_val = matched_res.get("age") or _compute_age_from_dob(raw_dob)
-    age_display = f"{int(age_val)} years old" if age_val not in (None, "") and str(age_val).isdigit() else "of legal age"
+    age_val = document.get("applicant_age") or _compute_age_from_dob(raw_dob) or matched_res.get("age")
+    age_display = f"{int(str(age_val).strip())} years old" if age_val not in (None, "") and str(age_val).strip().isdigit() else "of legal age"
 
     gender_raw = clean_first(
         document.get("applicant_gender"),
