@@ -355,17 +355,55 @@ class SupabaseRepository:
                 pass
         return {}
 
+    def _refresh_concern_meta(self, force: bool = False) -> None:
+        import time
+
+        now_ts = time.time()
+        last_ts = float(getattr(self, "_concern_meta_cloud_ts", 0.0) or 0.0)
+        if not force and (now_ts - last_ts) < 5.0:
+            return
+        local_meta = self._load_concern_meta()
+        cloud_meta = self.load_cloud_json("concerns_metadata.json")
+        if isinstance(cloud_meta, dict):
+            merged: dict[str, dict[str, Any]] = {}
+            for k, v in local_meta.items():
+                if isinstance(v, dict):
+                    merged[str(k)] = dict(v)
+            for k, v in cloud_meta.items():
+                if isinstance(v, dict):
+                    merged[str(k)] = {**merged.get(str(k), {}), **v}
+            self._concern_meta = merged
+            try:
+                with open(self._concern_meta_path, "w", encoding="utf-8") as f:
+                    json.dump(self._concern_meta, f, indent=2)
+            except Exception:
+                pass
+        elif local_meta:
+            self._concern_meta = {**local_meta, **self._concern_meta}
+        self._concern_meta_cloud_ts = now_ts
+
     def _save_concern_meta(self) -> None:
+        import time
+
         try:
             with open(self._concern_meta_path, "w", encoding="utf-8") as f:
                 json.dump(self._concern_meta, f, indent=2)
         except Exception:
             pass
+        try:
+            self.save_cloud_json("concerns_metadata.json", self._concern_meta)
+        except Exception:
+            pass
+        self._concern_meta_cloud_ts = time.time()
 
     def _update_concern_meta(self, row_id: Any, data: dict[str, Any]) -> None:
         if row_id is None:
             return
+        self._refresh_concern_meta(force=False)
         concern_cols = (
+            "status",
+            "reviewed_by",
+            "reviewed_at",
             "assigned_to",
             "official_feedback",
             "feedback_by",
@@ -1328,6 +1366,8 @@ class SupabaseRepository:
     ) -> list[dict[str, Any]]:
         if table_name == "documents":
             self._doc_meta = self._load_doc_meta()
+        elif table_name == "concerns":
+            self._refresh_concern_meta()
         try:
             client = self._require_client()
 
@@ -1379,6 +1419,8 @@ class SupabaseRepository:
     ) -> dict[str, Any] | None:
         if table_name == "documents":
             self._doc_meta = self._load_doc_meta()
+        elif table_name == "concerns":
+            self._refresh_concern_meta()
         if OfflineSyncStore.is_local_temp_id(row_id):
             cached = self.offline_store.get_cached_row(table_name, row_id)
             return self._apply_table_meta(table_name, cached) if cached else None
@@ -1485,6 +1527,8 @@ class SupabaseRepository:
         optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | {
             "is_urgent",
             "is_pinned",
+            "reviewed_by",
+            "reviewed_at",
             "assigned_to",
             "official_feedback",
             "feedback_by",
@@ -1507,7 +1551,9 @@ class SupabaseRepository:
             )
         except Exception as update_err:
             err_text = str(update_err)
-            if table_name == "announcements" and payload.get("status") == "Archived" and ("check" in err_text.lower() or "constraint" in err_text.lower() or any(col in err_text for col in optional_cols)):
+            err_low = err_text.lower()
+            is_check_err = ("23514" in err_text) or ("check" in err_low) or ("constraint" in err_low)
+            if table_name == "announcements" and payload.get("status") == "Archived" and (is_check_err or any(col in err_text for col in optional_cols)):
                 clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
                 if clean_data.get("status") == "Archived":
                     clean_data["status"] = "Expired"
@@ -1517,6 +1563,34 @@ class SupabaseRepository:
                     .eq("id", row_id)
                     .execute()
                 ) if clean_data else client.table(table_name).select("*").eq("id", row_id).execute()
+            elif table_name == "concerns" and (is_check_err or any(col in err_text for col in optional_cols)):
+                clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
+                response = None
+                if clean_data:
+                    try:
+                        response = client.table(table_name).update(clean_data).eq("id", row_id).execute()
+                    except Exception as retry_err:
+                        retry_low = str(retry_err).lower()
+                        if ("23514" in str(retry_err) or "check" in retry_low or "constraint" in retry_low) and "status" in clean_data:
+                            # Try common alternate status values supported by older live DB check constraints
+                            for alt_status in ("Closed", "Completed", "Reviewed", "resolved", "closed"):
+                                try:
+                                    alt_data = {**clean_data, "status": alt_status}
+                                    response = client.table(table_name).update(alt_data).eq("id", row_id).execute()
+                                    break
+                                except Exception:
+                                    continue
+                            if response is None:
+                                no_status = {k: v for k, v in clean_data.items() if k != "status"}
+                                response = (
+                                    client.table(table_name).update(no_status).eq("id", row_id).execute()
+                                    if no_status
+                                    else client.table(table_name).select("*").eq("id", row_id).execute()
+                                )
+                        else:
+                            raise retry_err
+                else:
+                    response = client.table(table_name).select("*").eq("id", row_id).execute()
             elif any(col in err_text for col in optional_cols):
                 clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
                 if clean_data:

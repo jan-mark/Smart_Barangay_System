@@ -5432,6 +5432,9 @@ def update_concern(concern_id):
         updates: dict[str, object] = {}
         if status:
             updates["status"] = status
+            if status == "Resolved":
+                updates["reviewed_by"] = user.get("full_name") or user.get("email") or "Barangay Official"
+                updates["reviewed_at"] = manila_now().isoformat()
         if "assigned_to" in payload:
             updates["assigned_to"] = str(payload.get("assigned_to") or "").strip() or None
         if "official_feedback" in payload:
