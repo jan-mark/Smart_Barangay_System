@@ -30,23 +30,23 @@
     ]
   },
   {
-    "id": "barangay-official",
-    "name": "Barangay Officials",
-    "description": "Officials registered by the Super Admin",
-    "modules": [
-      "Dashboard",
-      "Residents",
-      "Documents",
-      "Concerns"
-    ]
-  },
-  {
     "id": "role-1795589469121",
     "name": "Population Collector",
     "description": "Conducts house-to-house field surveys and resident profiling",
     "modules": [
       "Dashboard",
       "Field Surveys"
+    ]
+  },
+  {
+    "id": "role-1796107070488",
+    "name": "Barangay Clerk",
+    "description": "Manage Front",
+    "modules": [
+      "Dashboard",
+      "Residents",
+      "Documents",
+      "Concerns"
     ]
   }
 ]

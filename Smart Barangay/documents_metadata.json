@@ -249,5 +249,165 @@
       "completeness",
       "supporting_docs"
     ]
+  },
+  "70": {
+    "status": "Approved",
+    "amount_due": 0.0,
+    "amount_paid": 0.0,
+    "resident_email": "",
+    "payment_status": "Verified",
+    "payment_method": "Walk-In (FREE)",
+    "receipt_amount": 0.0,
+    "receipt_date": "2026-12-01",
+    "verification_status": "Verified",
+    "checklist_summary": "Walk-In Over-the-Counter Verified",
+    "verified_by": "HON. NENITO S. ANONAT",
+    "verified_at": "2026-12-01T11:56:33.786418+08:00",
+    "issued_at": "2026-12-01",
+    "expires_at": "2027-06-01",
+    "validity_months": 6,
+    "validity_label": "6 months",
+    "action_performed": "Walk-In Issued & Paid Over-the-Counter",
+    "manual_checks": [
+      "registration",
+      "address_match",
+      "completeness",
+      "supporting_docs"
+    ],
+    "is_walk_in": true,
+    "request_source": "Walk-In",
+    "applicant_gender": "Male",
+    "applicant_age": 35,
+    "or_number": null,
+    "tx_ref": "WALKIN-SB-2026-0070",
+    "receipt_ref_no": "WALKIN-SB-2026-0070",
+    "transaction_history": [
+      {
+        "timestamp": "2026-12-01T11:56:33.786418+08:00",
+        "actor": "HON. NENITO S. ANONAT",
+        "event": "Walk-In Document Issued & Approved",
+        "details": "Direct over-the-counter issuance for Kenneth V. Cuabo (Certificate of Indigency) \u00b7 FREE (\u20b10.00) \u00b7 Ref: WALKIN-SB-2026-0070."
+      }
+    ]
+  },
+  "72": {
+    "status": "Approved",
+    "amount_due": 0.0,
+    "amount_paid": 0.0,
+    "resident_email": "migueboy16@gmail.com",
+    "payment_status": "Verified",
+    "payment_method": "Walk-In (FREE)",
+    "receipt_amount": 0.0,
+    "receipt_date": "2026-12-01",
+    "verification_status": "Verified",
+    "checklist_summary": "Walk-In Over-the-Counter Verified",
+    "verified_by": "HON. NENITO S. ANONAT",
+    "verified_at": "2026-12-01T12:23:01.478077+08:00",
+    "issued_at": "2026-12-01",
+    "expires_at": "2027-06-01",
+    "validity_months": 6,
+    "validity_label": "6 months",
+    "action_performed": "Walk-In Issued & Paid Over-the-Counter",
+    "manual_checks": [
+      "registration",
+      "address_match",
+      "completeness",
+      "supporting_docs"
+    ],
+    "is_walk_in": true,
+    "request_source": "Walk-In",
+    "applicant_gender": "Male",
+    "applicant_age": 25,
+    "or_number": null,
+    "tx_ref": "WALKIN-SB-2026-0072",
+    "receipt_ref_no": "WALKIN-SB-2026-0072",
+    "transaction_history": [
+      {
+        "timestamp": "2026-12-01T12:23:01.478077+08:00",
+        "actor": "HON. NENITO S. ANONAT",
+        "event": "Walk-In Document Issued & Approved",
+        "details": "Direct over-the-counter issuance for Carlos Miguel M. Coste (Certificate of Indigency) \u00b7 FREE (\u20b10.00) \u00b7 Ref: WALKIN-SB-2026-0072."
+      }
+    ]
+  },
+  "73": {
+    "status": "Approved",
+    "amount_due": 100.0,
+    "amount_paid": 100.0,
+    "resident_email": "migueboy16@gmail.com",
+    "payment_status": "Verified",
+    "payment_method": "Walk-In",
+    "receipt_amount": 100.0,
+    "receipt_date": "2026-12-01",
+    "verification_status": "Verified",
+    "checklist_summary": "Walk-In Over-the-Counter Verified",
+    "verified_by": "HON. NENITO S. ANONAT",
+    "verified_at": "2026-12-01T12:38:18.493161+08:00",
+    "issued_at": "2026-12-01",
+    "expires_at": "2027-06-01",
+    "validity_months": 6,
+    "validity_label": "6 months",
+    "action_performed": "Walk-In Issued & Paid Over-the-Counter",
+    "manual_checks": [
+      "registration",
+      "address_match",
+      "completeness",
+      "supporting_docs"
+    ],
+    "is_walk_in": true,
+    "request_source": "Walk-In",
+    "applicant_gender": "Male",
+    "applicant_age": 25,
+    "or_number": null,
+    "tx_ref": "WALKIN-SB-2026-0073",
+    "receipt_ref_no": "WALKIN-SB-2026-0073",
+    "transaction_history": [
+      {
+        "timestamp": "2026-12-01T12:38:18.493161+08:00",
+        "actor": "HON. NENITO S. ANONAT",
+        "event": "Walk-In Document Issued & Approved",
+        "details": "Direct over-the-counter issuance for Carlos Miguel M. Coste (Certificate of Residency) \u00b7 \u20b1100.00 via Walk-In \u00b7 Ref: WALKIN-SB-2026-0073."
+      }
+    ]
+  },
+  "74": {
+    "status": "Approved",
+    "amount_due": 0.0,
+    "amount_paid": 0.0,
+    "resident_email": "migueboy16@gmail.com",
+    "payment_status": "Verified",
+    "payment_method": "Walk-In (FREE)",
+    "receipt_amount": 0.0,
+    "receipt_date": "2026-12-01",
+    "verification_status": "Verified",
+    "checklist_summary": "Walk-In Over-the-Counter Verified",
+    "verified_by": "Marivic P. Estella",
+    "verified_at": "2026-12-01T14:43:21.548234+08:00",
+    "issued_at": "2026-12-01",
+    "expires_at": "2027-06-01",
+    "validity_months": 6,
+    "validity_label": "6 months",
+    "action_performed": "Walk-In Issued & Paid Over-the-Counter",
+    "manual_checks": [
+      "registration",
+      "address_match",
+      "completeness",
+      "supporting_docs"
+    ],
+    "is_walk_in": true,
+    "request_source": "Walk-In",
+    "applicant_gender": "Male",
+    "applicant_age": 25,
+    "or_number": null,
+    "tx_ref": "WALKIN-SB-2026-0074",
+    "receipt_ref_no": "WALKIN-SB-2026-0074",
+    "transaction_history": [
+      {
+        "timestamp": "2026-12-01T14:43:21.548234+08:00",
+        "actor": "Marivic P. Estella",
+        "event": "Walk-In Document Issued & Approved",
+        "details": "Direct over-the-counter issuance for Carlos Miguel M. Coste (Certificate of Indigency) \u00b7 FREE (\u20b10.00) \u00b7 Ref: WALKIN-SB-2026-0074."
+      }
+    ]
   }
 }

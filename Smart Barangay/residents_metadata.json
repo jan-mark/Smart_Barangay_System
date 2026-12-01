@@ -347,5 +347,24 @@
     "is_young_parent": false,
     "is_4ps": false,
     "sector": "Adult"
+  },
+  "34": {
+    "is_head": true,
+    "household_role": "Husband",
+    "family_no": "FAM-1796107315424",
+    "date_of_birth": null,
+    "marital_status": "Single",
+    "years_living_in": null,
+    "family_planning": "None",
+    "educational_attainment": "Secondary",
+    "residence_type": "Concrete",
+    "is_pwd": false,
+    "is_senior": false,
+    "is_lgbt": false,
+    "is_solo_parent": false,
+    "is_pregnant": false,
+    "is_young_parent": false,
+    "is_4ps": false,
+    "sector": "Leader, Adult"
   }
 }
