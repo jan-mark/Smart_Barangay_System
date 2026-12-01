@@ -740,9 +740,6 @@
                         </div>
                         <div class="wx-topbar-meta">
                             <span class="wx-meta-chip"><i data-lucide="calendar"></i> <span id="wx-header-clock">Loading...</span></span>
-                            <button type="button" class="outline-button" id="wx-manual-refresh-btn" style="height: 36px; padding: 0 12px; font-size: 12.5px;" title="Refresh weather and advisories">
-                                <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i> Refresh
-                            </button>
                         </div>
                     </section>
 
@@ -9045,14 +9042,6 @@
         window.setInterval(() => {
             fetchWeather().catch(() => {});
         }, 300000);
-
-        // Wire Weather & Alerts interactive buttons, AI chat, & modals
-        document.querySelector('#wx-manual-refresh-btn')?.addEventListener('click', async () => {
-            await fetchWeather().catch(() => showToast('Could not refresh weather'));
-            delete pageData['Weather & Alerts'];
-            await loadPageData('Weather & Alerts');
-            showToast('Weather & advisories refreshed');
-        });
 
         const openWxDetailsModal = (customAlert = null) => {
             const isEvent = customAlert && typeof customAlert === 'object' && ('target' in customAlert || 'preventDefault' in customAlert);
