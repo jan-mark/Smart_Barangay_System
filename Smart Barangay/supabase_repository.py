@@ -151,6 +151,93 @@ class SupabaseRepository:
             pass
         return dst
 
+    _CONFIG_BUCKET = "smartbarangay-config"
+
+    def _ensure_config_bucket(self) -> None:
+        if getattr(self, "_config_bucket_ready", False):
+            return
+        client = self._require_server()
+        try:
+            client.storage.create_bucket(
+                self._CONFIG_BUCKET,
+                options={"public": False},
+            )
+        except Exception as err:
+            msg = str(err).lower()
+            if "already exists" not in msg and "duplicate" not in msg and "409" not in msg:
+                try:
+                    client.storage.get_bucket(self._CONFIG_BUCKET)
+                except Exception:
+                    raise err
+        self._config_bucket_ready = True
+
+    def load_cloud_json(self, filename: str) -> Any | None:
+        if not self.server_configured:
+            return None
+        try:
+            client = self._require_server()
+            raw_bytes = client.storage.from_(self._CONFIG_BUCKET).download(filename)
+            if not raw_bytes:
+                return None
+            self._config_bucket_ready = True
+            self._mark_online()
+            return json.loads(raw_bytes.decode("utf-8"))
+        except Exception as err:
+            if self._is_network_error(err):
+                self._mark_offline(str(err))
+            return None
+
+    def save_cloud_json(self, filename: str, payload: Any) -> bool:
+        if not self.server_configured:
+            return False
+        raw_bytes = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+        try:
+            self._ensure_config_bucket()
+            client = self._require_server()
+            bucket = client.storage.from_(self._CONFIG_BUCKET)
+            try:
+                bucket.upload(
+                    filename,
+                    raw_bytes,
+                    file_options={
+                        "content-type": "application/json",
+                        "upsert": "true",
+                        "cache-control": "0",
+                    },
+                )
+            except Exception as up_err:
+                up_msg = str(up_err).lower()
+                if "bucket not found" in up_msg or "not found" in up_msg:
+                    self._config_bucket_ready = False
+                    self._ensure_config_bucket()
+                    bucket = client.storage.from_(self._CONFIG_BUCKET)
+                    bucket.upload(
+                        filename,
+                        raw_bytes,
+                        file_options={
+                            "content-type": "application/json",
+                            "upsert": "true",
+                            "cache-control": "0",
+                        },
+                    )
+                elif "already exists" in up_msg or "duplicate" in up_msg or "409" in up_msg:
+                    bucket.update(
+                        filename,
+                        raw_bytes,
+                        file_options={
+                            "content-type": "application/json",
+                            "cache-control": "0",
+                        },
+                    )
+                else:
+                    raise
+            self._mark_online()
+            return True
+        except Exception as err:
+            if self._is_network_error(err):
+                self._mark_offline(str(err))
+            return False
+
     def _init_local_storage(self) -> None:
         self._meta_path = self._local_path("residents_metadata.json")
         self._resident_meta: dict[str, dict[str, Any]] = self._load_resident_meta()

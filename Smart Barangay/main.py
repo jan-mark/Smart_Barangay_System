@@ -70,7 +70,11 @@ ALL_RBAC_MODULES = [
     "Settings",
 ]
 ALL_RBAC_MODULES_SET = set(ALL_RBAC_MODULES)
-RBAC_ROLES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rbac_roles.json")
+_BUNDLED_RBAC_ROLES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rbac_roles.json")
+RBAC_ROLES_FILE = supabase_repository._local_path("rbac_roles.json")
+_RBAC_ROLES_META_KEY = "rbac_roles_v1"
+_RBAC_ROLES_CACHE: dict[str, object] = {"roles": None, "ts": 0.0, "persisted": False}
+_RBAC_ROLES_CACHE_TTL = 5.0
 
 DEFAULT_RBAC_ROLES = [
     {
@@ -126,29 +130,101 @@ def _normalize_rbac_roles(raw_roles) -> list[dict]:
     return normalized
 
 
-def load_rbac_roles() -> list[dict]:
-    if os.path.exists(RBAC_ROLES_FILE):
-        try:
-            with open(RBAC_ROLES_FILE, "r", encoding="utf-8") as fh:
-                return _normalize_rbac_roles(json.load(fh))
-        except Exception:
-            app.logger.exception("Could not read rbac_roles.json; falling back to defaults")
-    return [dict(r, modules=list(r["modules"])) for r in DEFAULT_RBAC_ROLES]
+def _write_local_rbac_file(cleaned: list[dict]) -> bool:
+    try:
+        target = supabase_repository._local_path("rbac_roles.json")
+        tmp_path = f"{target}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(cleaned, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, target)
+        return True
+    except OSError:
+        app.logger.warning("Could not write local rbac_roles.json (read-only filesystem)")
+        return False
 
 
-def save_rbac_roles(raw_roles) -> list[dict]:
+def load_rbac_roles(force_refresh: bool = False) -> list[dict]:
+    import time
+
+    now_ts = time.time()
+    cached_roles = _RBAC_ROLES_CACHE.get("roles")
+    if (
+        not force_refresh
+        and isinstance(cached_roles, list)
+        and (now_ts - float(_RBAC_ROLES_CACHE.get("ts") or 0.0)) < _RBAC_ROLES_CACHE_TTL
+    ):
+        return [dict(r, modules=list(r["modules"])) for r in cached_roles]
+
+    # 1. Primary source: Supabase Cloud Storage (persistent across Vercel cold starts & all users)
+    try:
+        cloud_raw = supabase_repository.load_cloud_json("rbac_roles.json")
+        if isinstance(cloud_raw, list) and cloud_raw:
+            cleaned = _normalize_rbac_roles(cloud_raw)
+            _RBAC_ROLES_CACHE.update({"roles": cleaned, "ts": now_ts, "persisted": True})
+            try:
+                supabase_repository.offline_store.set_meta(_RBAC_ROLES_META_KEY, json.dumps(cleaned, ensure_ascii=False))
+            except Exception:
+                pass
+            _write_local_rbac_file(cleaned)
+            return [dict(r, modules=list(r["modules"])) for r in cleaned]
+    except Exception:
+        app.logger.exception("Could not load rbac_roles.json from cloud storage")
+
+    # 2. Secondary source: SQLite offline meta store (writable on local and /tmp on Vercel)
+    try:
+        raw_meta = supabase_repository.offline_store.get_meta(_RBAC_ROLES_META_KEY)
+        if raw_meta:
+            parsed = json.loads(raw_meta)
+            if isinstance(parsed, list) and parsed:
+                cleaned = _normalize_rbac_roles(parsed)
+                _RBAC_ROLES_CACHE.update({"roles": cleaned, "ts": now_ts, "persisted": True})
+                return [dict(r, modules=list(r["modules"])) for r in cleaned]
+    except Exception:
+        pass
+
+    # 3. Tertiary source: Writable local file (or bundled rbac_roles.json on first boot)
+    for path, is_persisted in (
+        (supabase_repository._local_path("rbac_roles.json"), not bool(os.getenv("VERCEL"))),
+        (_BUNDLED_RBAC_ROLES_FILE, False),
+    ):
+        if path and os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    cleaned = _normalize_rbac_roles(json.load(fh))
+                _RBAC_ROLES_CACHE.update({"roles": cleaned, "ts": now_ts, "persisted": is_persisted})
+                return [dict(r, modules=list(r["modules"])) for r in cleaned]
+            except Exception:
+                app.logger.exception("Could not read %s; trying next fallback", path)
+
+    defaults = [dict(r, modules=list(r["modules"])) for r in DEFAULT_RBAC_ROLES]
+    _RBAC_ROLES_CACHE.update({"roles": defaults, "ts": now_ts, "persisted": False})
+    return [dict(r, modules=list(r["modules"])) for r in defaults]
+
+
+def save_rbac_roles(raw_roles) -> tuple[list[dict], bool]:
+    import time
+
     cleaned = _normalize_rbac_roles(raw_roles)
-    tmp_path = f"{RBAC_ROLES_FILE}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        json.dump(cleaned, fh, indent=2, ensure_ascii=False)
-    os.replace(tmp_path, RBAC_ROLES_FILE)
-    return cleaned
+    cloud_saved = False
+    try:
+        cloud_saved = supabase_repository.save_cloud_json("rbac_roles.json", cleaned)
+    except Exception:
+        app.logger.exception("Could not persist rbac_roles.json to cloud storage")
+
+    local_saved = _write_local_rbac_file(cleaned)
+    try:
+        supabase_repository.offline_store.set_meta(_RBAC_ROLES_META_KEY, json.dumps(cleaned, ensure_ascii=False))
+    except Exception:
+        pass
+
+    _RBAC_ROLES_CACHE.update({"roles": cleaned, "ts": time.time(), "persisted": bool(cloud_saved or local_saved)})
+    return [dict(r, modules=list(r["modules"])) for r in cleaned], cloud_saved
 
 
-def resolve_user_rbac(user: dict | None) -> tuple[set[str], dict | None]:
+def resolve_user_rbac(user: dict | None, force_refresh: bool = False) -> tuple[set[str], dict | None]:
     if not user:
         return set(), None
-    roles = load_rbac_roles()
+    roles = load_rbac_roles(force_refresh=force_refresh)
     by_id = {r["id"]: r for r in roles}
     raw_role = str(user.get("role") or "").strip().lower()
     pos = str(user.get("position") or "").strip().lower()
@@ -920,23 +996,28 @@ def me():
     user = current_user()
     if not user:
         return jsonify({"user": None}), 401
-    allowed_modules, matched_role = resolve_user_rbac(user)
-    return jsonify({
+    allowed_modules, matched_role = resolve_user_rbac(user, force_refresh=True)
+    resp = make_response(jsonify({
         "user": user,
         "access": sorted(allowed_modules),
         "matched_role": matched_role,
-    })
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
 
 
 @app.get("/api/rbac/roles")
 @login_required
 def get_rbac_roles():
     user = current_user()
-    return jsonify({
-        "data": load_rbac_roles(),
-        "persisted": os.path.exists(RBAC_ROLES_FILE),
+    roles = load_rbac_roles(force_refresh=True)
+    resp = make_response(jsonify({
+        "data": roles,
+        "persisted": bool(_RBAC_ROLES_CACHE.get("persisted")),
         "can_edit": user.get("role") == "super_admin",
-    })
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
 
 
 @app.put("/api/rbac/roles")
@@ -946,9 +1027,15 @@ def update_rbac_roles():
     roles = payload.get("roles")
     if not isinstance(roles, list) or not roles:
         return jsonify({"error": "A non-empty roles list is required"}), 400
-    saved = save_rbac_roles(roles)
+    saved, cloud_saved = save_rbac_roles(roles)
     record_audit_log("UPDATE_RBAC_ROLES", "Security", f"Updated RBAC role permissions ({len(saved)} roles configured).", severity="warning")
-    return jsonify({"data": saved, "persisted": True})
+    resp = make_response(jsonify({
+        "data": saved,
+        "persisted": True,
+        "cloud_persisted": cloud_saved,
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
 
 
 @app.patch("/api/profile")

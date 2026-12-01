@@ -2902,7 +2902,7 @@
         let allowedAccessSet = new Set(['Dashboard', 'Profile']);
         let roleAccessLoaded = false;
         const applyRoleAccess = async () => {
-            const response = await fetch('/api/me');
+            const response = await fetch(`/api/me?_t=${Date.now()}`, { cache: 'no-store' });
             if (!response.ok) { window.location.href = '/login'; return; }
             const result = await response.json();
             currentUserData = result.user;
@@ -6454,13 +6454,13 @@
         let rbacRoles = loadRbacRoles();
         const loadRbacRolesFromServer = async () => {
             try {
-                const resp = await fetch('/api/rbac/roles');
+                const resp = await fetch(`/api/rbac/roles?_t=${Date.now()}`, { cache: 'no-store' });
                 if (!resp.ok) return;
                 const json = await resp.json();
                 const localRaw = (() => {
                     try { return JSON.parse(localStorage.getItem(RBAC_STORAGE_KEY) || 'null'); } catch { return null; }
                 })();
-                // If server hasn't persisted rbac_roles.json yet and Super Admin already customized roles locally, push them to server once
+                // If server hasn't persisted roles to cloud/disk yet and Super Admin already customized roles locally, push them to server once
                 if (!json.persisted && currentRole === 'super_admin' && Array.isArray(localRaw) && localRaw.length) {
                     rbacRoles = normalizeClientRbacRoles(localRaw);
                     await saveRbacRoles();
@@ -6604,10 +6604,12 @@
                     existing.description = description || existing.description;
                     existing.modules = checkedModules;
                 }
-                await saveRbacRoles();
+                const savedOk = await saveRbacRoles();
                 renderSettingsRoles();
                 closeRolePermModal();
-                showToast(`Updated permissions for ${name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
+                if (savedOk) {
+                    showToast(`Updated permissions for ${name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
+                }
             } else {
                 rbacRoles.push({
                     id: `role-${Date.now()}`,
@@ -6615,10 +6617,12 @@
                     description: description || 'Custom barangay role',
                     modules: checkedModules
                 });
-                await saveRbacRoles();
+                const savedOk = await saveRbacRoles();
                 renderSettingsRoles();
                 closeRolePermModal();
-                showToast(`Added role: ${name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
+                if (savedOk) {
+                    showToast(`Added role: ${name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
+                }
             }
         });
 
@@ -6687,9 +6691,9 @@
                     });
                     if (!confirmed) return;
                     rbacRoles = rbacRoles.filter((r) => r.id !== role.id);
-                    await saveRbacRoles();
+                    const savedOk = await saveRbacRoles();
                     renderSettingsRoles();
-                    showToast(`${role.name} role removed`);
+                    if (savedOk) showToast(`${role.name} role removed`);
                 });
             });
         };
