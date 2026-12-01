@@ -4523,20 +4523,20 @@ def _certificate_pdf(document: dict) -> bytes:
     title_style = ParagraphStyle(
         "OfficialCertTitle",
         parent=styles["Normal"],
-        fontName="Times-BoldItalic",
+        fontName="Helvetica-Bold",
         fontSize=21,
-        leading=26,
+        leading=27,
         alignment=TA_CENTER,
-        textColor=colors.HexColor("#0F172A"),
+        textColor=colors.black,
     )
     title_upper_style = ParagraphStyle(
         "OfficialCertTitleUpper",
         parent=styles["Normal"],
-        fontName="Times-Bold",
-        fontSize=19,
-        leading=24,
+        fontName="Helvetica-Bold",
+        fontSize=19.5,
+        leading=26,
         alignment=TA_CENTER,
-        textColor=colors.HexColor("#0F172A"),
+        textColor=colors.black,
     )
     to_whom_style = ParagraphStyle(
         "OfficialToWhom",
@@ -4622,12 +4622,18 @@ def _certificate_pdf(document: dict) -> bytes:
     )
 
     buffer = io.BytesIO()
-    # Margins positioned cleanly inside the official Barangay Don Felipe Larrazabal letterhead artwork
-    left_m = 1.28 * inch
-    right_m = 0.80 * inch
-    top_m = 2.18 * inch
-    bottom_m = 0.85 * inch
+    # Symmetric horizontal margins for true page-center alignment, and top margin cleanly below the 2.30" header divider
+    left_m = 1.25 * inch
+    right_m = 1.25 * inch
+    top_m = 2.68 * inch
+    bottom_m = 0.72 * inch
     usable_width = A4[0] - left_m - right_m
+
+    def _cert_title(label: str, upper: bool = False) -> Paragraph:
+        return Paragraph(
+            f'<u width="1.2" offset="-3"><b>{label}</b></u>',
+            title_upper_style if upper else title_style,
+        )
 
     pdf = SimpleDocTemplate(
         buffer,
@@ -4787,8 +4793,8 @@ def _certificate_pdf(document: dict) -> bytes:
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ]))
         story = [
-            Paragraph("Barangay Clearance", title_style),
-            Spacer(1, 18),
+            _cert_title("Barangay Clearance"),
+            Spacer(1, 20),
             Paragraph("To whom it may concern:", to_whom_style),
             Spacer(1, 10),
             Paragraph("This is to CERTIFY that according to the record available in this Office that,", body_plain_style),
@@ -4806,9 +4812,9 @@ def _certificate_pdf(document: dict) -> bytes:
                 f"ISSUED THIS {issue_date_long}, at Barangay Don Felipe Larrazabal, Ormoc City, Leyte, Philippines.",
                 body_style,
             ),
-            Spacer(1, 34),
+            Spacer(1, 28),
             _signature_block("NENITO S. ANONAT", "Punong Barangay", include_resident_sig=True),
-            Spacer(1, 24),
+            Spacer(1, 20),
             footer_meta,
         ]
 
@@ -4818,7 +4824,7 @@ def _certificate_pdf(document: dict) -> bytes:
         since_clause = f", since {since_year} up to the present" if since_year else " up to the present"
         purpose_clause = f" in support of his/her requirement for <b>{purpose}</b> and as proof of his/her residency purposes." if has_purpose else " in support of his/her requirement and as proof of his/her residency purposes."
         story = [
-            Paragraph("CERTIFICATION OF RESIDENCY", title_upper_style),
+            _cert_title("CERTIFICATION OF RESIDENCY", upper=True),
             Spacer(1, 26),
             Paragraph("To Whom it may concern:", to_whom_style),
             Spacer(1, 18),
@@ -4873,7 +4879,7 @@ def _certificate_pdf(document: dict) -> bytes:
             )
         )
         story = [
-            Paragraph("Certificate of Indigency", title_style),
+            _cert_title("Certificate of Indigency"),
             Spacer(1, 24),
             Paragraph("TO WHOM IT MAY CONCERN:", to_whom_style),
             Spacer(1, 18),
@@ -4939,7 +4945,7 @@ def _certificate_pdf(document: dict) -> bytes:
             meta_style,
         )
         story = [
-            Paragraph("Barangay Business Clearance", title_style),
+            _cert_title("Barangay Business Clearance"),
             Spacer(1, 22),
             biz_table,
             Spacer(1, 20),
@@ -4970,7 +4976,7 @@ def _certificate_pdf(document: dict) -> bytes:
         desc_bits = [bit for bit in (age_display, gender_prose, civil_prose, "Filipino citizen") if bit]
         purpose_clause = f"for <b>{purpose}</b> purposes." if has_purpose else "for whatever legal purposes it may serve."
         story = [
-            Paragraph("Barangay Certification", title_style),
+            _cert_title("Barangay Certification"),
             Spacer(1, 24),
             Paragraph("TO WHOM IT MAY CONCERN:", to_whom_style),
             Spacer(1, 18),
