@@ -328,6 +328,10 @@ button {
     color: #FFFFFF;
 }
 
+.nav-count[hidden] {
+    display: none !important;
+}
+
 .alert-dot {
     width: 8px;
     height: 8px;

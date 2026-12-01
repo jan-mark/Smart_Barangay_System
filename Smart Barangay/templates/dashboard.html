@@ -39,7 +39,7 @@
                 <a class="nav-item" href="#" data-section="Field Surveys" title="Field Surveys"><i data-lucide="clipboard-list"></i><span>Field Surveys</span></a>
                 <a class="nav-item" href="#" data-section="Manage Officials" title="Officials"><i data-lucide="user-round-cog"></i><span>Officials</span></a>
                 <a class="nav-item" href="#" data-section="Documents" title="Documents"><i data-lucide="file-text"></i><span>Documents</span></a>
-                <a class="nav-item" href="#" data-section="Concerns" title="Concerns"><i data-lucide="megaphone"></i><span>Concerns</span><b class="nav-count">6</b></a>
+                <a class="nav-item" href="#" data-section="Concerns" title="Concerns"><i data-lucide="megaphone"></i><span>Concerns</span><b class="nav-count" id="sidebar-concerns-count" hidden>0</b></a>
                 <a class="nav-item" href="#" data-section="Announcements" title="Announcements"><i data-lucide="bell"></i><span>Announcements</span></a>
                 <a class="nav-item" href="#" data-section="Weather & Alerts" title="Weather & Alerts"><i data-lucide="cloud-lightning"></i><span>Weather &amp; Alerts</span><b class="alert-dot"></b></a>
                 <a class="nav-item" href="#" data-section="Reports" title="Reports"><i data-lucide="bar-chart-3"></i><span>Reports</span></a>
@@ -3133,6 +3133,13 @@
             attachRegistrationPointEvents();
         };
         const setDashboardValue = (id, value) => { const el = document.querySelector(`#${id}`); if (el) el.textContent = Number(value || 0).toLocaleString(); };
+        const updateSidebarConcernsCount = (count) => {
+            const el = document.querySelector('#sidebar-concerns-count');
+            if (!el) return;
+            const n = Math.max(0, Number(count) || 0);
+            el.textContent = String(n);
+            el.hidden = n === 0;
+        };
         const renderDashboard = (summary, options = {}) => {
             const source = summary || {};
             summary = {
@@ -3152,6 +3159,8 @@
             setDashboardValue('dashboard-households', summary.households);
             setDashboardValue('dashboard-documents', summary.documents_issued);
             setDashboardValue('dashboard-concerns', summary.open_concerns);
+            const totalConcernsCount = Object.values(summary.concern_statuses || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+            updateSidebarConcernsCount(totalConcernsCount || summary.open_concerns || 0);
             renderRegistrationChart(summary.registrations, options.registrationState || 'ready');
 
             // Age Demographics — Horizontal (Sideways) Bar Graph
@@ -3771,6 +3780,7 @@
                 lucide.createIcons();
             }
             if (section === 'Concerns') {
+                updateSidebarConcernsCount(records.length);
                 populateConcernYearOptions(records);
                 renderFilteredConcerns();
             }
@@ -9426,6 +9436,7 @@
 
                 const docs = allowDoc ? ((docRes && docRes.ok) ? ((await docRes.json()).data || []) : (pageData.Documents || [])) : [];
                 const concerns = allowCon ? ((conRes && conRes.ok) ? ((await conRes.json()).data || []) : (pageData.Concerns || [])) : [];
+                if (allowCon) updateSidebarConcernsCount(concerns.length);
                 const wxAlerts = allowWx ? ((wxRes && wxRes.ok) ? ((await wxRes.json()).data || []) : (pageData['Weather & Alerts'] || [])) : [];
                 const secAlerts = (secRes && secRes.ok) ? ((await secRes.json()).data || []) : [];
                 const sysAlerts = (sysRes && sysRes.ok) ? ((await sysRes.json()).data || []) : [];
