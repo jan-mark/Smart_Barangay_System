@@ -331,6 +331,34 @@ def current_department_categories(user: dict | None) -> set[str] | None:
     return None
 
 
+_SESSION_TIMEOUT_CACHE: dict[str, object] = {"enabled": True, "minutes": 15, "ts": 0.0}
+_SESSION_TIMEOUT_CACHE_TTL = 15.0
+_BACKGROUND_POLL_PATHS = {"/api/sync/status", "/health"}
+
+
+def _get_session_timeout_policy(force_refresh: bool = False) -> dict:
+    now_ts = time.time()
+    if not force_refresh and (now_ts - float(_SESSION_TIMEOUT_CACHE.get("ts") or 0.0)) < _SESSION_TIMEOUT_CACHE_TTL:
+        return {
+            "enabled": bool(_SESSION_TIMEOUT_CACHE.get("enabled", True)),
+            "minutes": int(_SESSION_TIMEOUT_CACHE.get("minutes", 15)),
+        }
+    try:
+        cfg = get_barangay_settings()
+        enabled = bool(cfg.get("auto_session_timeout", True))
+        try:
+            minutes = max(1, min(120, int(cfg.get("session_timeout_minutes", 15))))
+        except (TypeError, ValueError):
+            minutes = 15
+        _SESSION_TIMEOUT_CACHE.update({"enabled": enabled, "minutes": minutes, "ts": now_ts})
+        return {"enabled": enabled, "minutes": minutes}
+    except Exception:
+        return {
+            "enabled": bool(_SESSION_TIMEOUT_CACHE.get("enabled", True)),
+            "minutes": int(_SESSION_TIMEOUT_CACHE.get("minutes", 15)),
+        }
+
+
 def current_user() -> dict | None:
     user = session.get("user")
     if not user:
@@ -346,6 +374,40 @@ def current_user() -> dict | None:
     if user.get("role") != "super_admin" and supabase_repository.is_official_archived(user.get("id"), user.get("email")):
         session.clear()
         return None
+
+    # Server-side Auto Session Timeout enforcement
+    try:
+        policy = _get_session_timeout_policy()
+        now_ts = int(time.time())
+        if policy.get("enabled"):
+            last_act = session.get("last_activity")
+            max_idle_sec = int(policy.get("minutes", 15)) * 60
+            if last_act is not None and (now_ts - int(last_act)) > max_idle_sec:
+                actor_snapshot = dict(user)
+                session.clear()
+                session["_timed_out"] = True
+                try:
+                    record_audit_log(
+                        "SESSION_TIMEOUT_LOGOUT",
+                        "Security",
+                        f"Automatically signed out inactive session for {actor_snapshot.get('full_name') or actor_snapshot.get('email')} after {policy.get('minutes', 15)} min inactivity.",
+                        severity="info",
+                        actor=actor_snapshot,
+                    )
+                except Exception:
+                    pass
+                return None
+        is_bg_poll = (
+            request.headers.get("X-Background-Poll") == "1"
+            or request.path in _BACKGROUND_POLL_PATHS
+        )
+        if not is_bg_poll:
+            prev_act = session.get("last_activity")
+            if prev_act is None or (now_ts - int(prev_act)) >= 20:
+                session["last_activity"] = now_ts
+                session.modified = True
+    except RuntimeError:
+        pass
     return user
 
 
@@ -353,8 +415,14 @@ def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not current_user():
+            timed_out = bool(session.pop("_timed_out", False))
             if request.path.startswith("/api/"):
-                return jsonify({"error": "Authentication required"}), 401
+                return jsonify({
+                    "error": "Your session expired due to inactivity. Please sign in again." if timed_out else "Authentication required",
+                    "session_timeout": timed_out,
+                }), 401
+            if timed_out:
+                return redirect(url_for("login", reason="timeout"))
             return redirect(url_for("login"))
         return view(*args, **kwargs)
     return wrapped
@@ -1054,6 +1122,7 @@ def verify_login_otp_api():
     session.pop("pending_mfa", None)
     _clear_login_attempts(email)
     session["user"] = user
+    session["last_activity"] = int(time.time())
     session.permanent = True
     session.modified = True
     record_audit_log(
@@ -1337,11 +1406,30 @@ def complete_account_recovery_api():
 
 @app.post("/api/logout")
 def logout_api():
-    u = current_user()
+    payload = request.get_json(silent=True) or {}
+    reason = str(payload.get("reason") or "").strip().lower()
+    u = session.get("user")
     if u:
-        record_audit_log("LOGOUT", "Auth", f"Signed out: {u.get('full_name') or u.get('email')}", severity="info", actor=u)
+        if reason == "timeout":
+            record_audit_log(
+                "SESSION_TIMEOUT_LOGOUT",
+                "Security",
+                f"Automatically signed out inactive session: {u.get('full_name') or u.get('email')}",
+                severity="info",
+                actor=u,
+            )
+        else:
+            record_audit_log("LOGOUT", "Auth", f"Signed out: {u.get('full_name') or u.get('email')}", severity="info", actor=u)
     session.clear()
     return jsonify({"ok": True})
+
+
+@app.post("/api/session/keepalive")
+@login_required
+def session_keepalive_api():
+    session["last_activity"] = int(time.time())
+    session.modified = True
+    return jsonify({"ok": True, "session_timeout": _get_session_timeout_policy()})
 
 
 @app.get("/api/security/audit-logs")
@@ -1639,6 +1727,7 @@ def me():
         "user": user_payload,
         "access": sorted(allowed_modules),
         "matched_role": matched_role,
+        "session_timeout": _get_session_timeout_policy(force_refresh=True),
     }))
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return resp
@@ -2760,6 +2849,8 @@ DEFAULT_BARANGAY_SETTINGS = {
     "province": "Leyte",
     "punong_barangay": "Hon. Nenito S. Anonat",
     "official_on_duty": "",
+    "auto_session_timeout": True,
+    "session_timeout_minutes": 15,
     "contact_number": "0917 123 4567",
     "email_address": "brgy.donfelipe@ormoc.gov.ph",
     "latitude": 11.0050,
@@ -2888,11 +2979,31 @@ def _save_barangay_settings_store(updated: dict) -> bool:
         pass
     try:
         client = supabase_repository._require_server()
-        sql_payload = {k: v for k, v in updated.items() if k != "official_on_duty"}
+        sql_payload = {
+            k: v for k, v in updated.items()
+            if k not in ("official_on_duty", "auto_session_timeout", "session_timeout_minutes")
+        }
         client.table("barangay_settings").upsert({"id": 1, **sql_payload}).execute()
     except Exception:
         pass
     return cloud_saved
+
+
+def _merge_barangay_settings_dict(cfg: dict, saved: dict) -> None:
+    for k in DEFAULT_BARANGAY_SETTINGS:
+        if k not in saved or saved.get(k) is None:
+            continue
+        if k == "official_on_duty":
+            cfg[k] = str(saved[k]).strip()
+        elif k == "auto_session_timeout":
+            cfg[k] = bool(saved[k])
+        elif k == "session_timeout_minutes":
+            try:
+                cfg[k] = max(1, min(120, int(saved[k])))
+            except (TypeError, ValueError):
+                pass
+        elif saved.get(k) != "":
+            cfg[k] = saved[k]
 
 
 def get_barangay_settings() -> dict:
@@ -2903,12 +3014,7 @@ def get_barangay_settings() -> dict:
     try:
         cloud_saved = supabase_repository.load_cloud_json(_BRGY_SETTINGS_CLOUD_FILE)
         if isinstance(cloud_saved, dict) and cloud_saved:
-            for k in DEFAULT_BARANGAY_SETTINGS:
-                if k == "official_on_duty":
-                    if k in cloud_saved and cloud_saved.get(k) is not None:
-                        cfg[k] = str(cloud_saved[k]).strip()
-                elif cloud_saved.get(k) not in (None, ""):
-                    cfg[k] = cloud_saved[k]
+            _merge_barangay_settings_dict(cfg, cloud_saved)
             if str(cloud_saved.get("punong_barangay") or "").strip():
                 has_saved_punong = True
             try:
@@ -2925,9 +3031,7 @@ def get_barangay_settings() -> dict:
         try:
             rows = supabase_repository.list_table("barangay_settings", "updated_at") or []
             if rows:
-                for k in DEFAULT_BARANGAY_SETTINGS:
-                    if rows[0].get(k) not in (None, ""):
-                        cfg[k] = rows[0][k]
+                _merge_barangay_settings_dict(cfg, rows[0])
                 if str(rows[0].get("punong_barangay") or "").strip():
                     has_saved_punong = True
                     return cfg
@@ -2941,12 +3045,7 @@ def get_barangay_settings() -> dict:
             if raw:
                 saved = json.loads(raw)
                 if isinstance(saved, dict):
-                    for k in DEFAULT_BARANGAY_SETTINGS:
-                        if k == "official_on_duty":
-                            if k in saved and saved.get(k) is not None:
-                                cfg[k] = str(saved[k]).strip()
-                        elif saved.get(k) not in (None, ""):
-                            cfg[k] = saved[k]
+                    _merge_barangay_settings_dict(cfg, saved)
                     if str(saved.get("punong_barangay") or "").strip():
                         has_saved_punong = True
         except Exception:
@@ -3045,6 +3144,57 @@ def api_update_official_on_duty():
         "data": {
             "official_on_duty": official_on_duty,
             "resolved_official_on_duty": _resolve_official_on_duty(None, updated),
+        },
+        "cloud_persisted": cloud_saved,
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
+
+
+@app.get("/api/settings/access-control")
+@login_required
+def api_get_access_control():
+    policy = _get_session_timeout_policy(force_refresh=True)
+    resp = make_response(jsonify({
+        "data": {
+            "auto_session_timeout": policy["enabled"],
+            "session_timeout_minutes": policy["minutes"],
+        }
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
+
+
+@app.put("/api/settings/access-control")
+@module_required("Settings")
+def api_update_access_control():
+    user = current_user() or {}
+    if str(user.get("role") or "").lower() not in ("super_admin", "admin"):
+        return jsonify({"error": "Only the Barangay Captain or Barangay Secretary can update access control settings."}), 403
+    payload = request.get_json(silent=True) or {}
+    enabled = bool(payload.get("auto_session_timeout", True))
+    try:
+        minutes = max(1, min(120, int(payload.get("session_timeout_minutes", 15))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Session timeout duration must be between 1 and 120 minutes."}), 400
+
+    updated = get_barangay_settings()
+    updated["auto_session_timeout"] = enabled
+    updated["session_timeout_minutes"] = minutes
+    updated["updated_at"] = manila_now().isoformat()
+    cloud_saved = _save_barangay_settings_store(updated)
+    _SESSION_TIMEOUT_CACHE.update({"enabled": enabled, "minutes": minutes, "ts": time.time()})
+
+    record_audit_log(
+        "UPDATE_ACCESS_CONTROL",
+        "Security",
+        f"Updated Auto Session Timeout: {'Enabled' if enabled else 'Disabled'} ({minutes} min inactivity).",
+        severity="info",
+    )
+    resp = make_response(jsonify({
+        "data": {
+            "auto_session_timeout": enabled,
+            "session_timeout_minutes": minutes,
         },
         "cloud_persisted": cloud_saved,
     }))

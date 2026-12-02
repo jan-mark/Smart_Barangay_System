@@ -1240,18 +1240,31 @@
                                                 <span class="settings-row-icon tone-blue"><i data-lucide="lock"></i></span>
                                                 <div><strong>Role-Based Access Control (RBAC)</strong><small>Restrict admin-only sections from department officials and residents</small></div>
                                             </div>
-                                            <label class="settings-switch"><input type="checkbox" checked><span class="settings-slider"></span></label>
+                                            <label class="settings-switch"><input type="checkbox" checked disabled title="RBAC is always active for security"><span class="settings-slider"></span></label>
                                         </div>
-                                        <div class="settings-toggle-row">
+                                        <div class="settings-toggle-row" style="flex-wrap: wrap; gap: 12px;">
                                             <div class="settings-toggle-info">
                                                 <span class="settings-row-icon tone-blue"><i data-lucide="timer"></i></span>
-                                                <div><strong>Auto Session Timeout</strong><small>Automatically sign out inactive sessions for security</small></div>
+                                                <div>
+                                                    <strong>Auto Session Timeout</strong>
+                                                    <small>Automatically sign out inactive sessions for security</small>
+                                                </div>
                                             </div>
-                                            <label class="settings-switch"><input type="checkbox" checked><span class="settings-slider"></span></label>
+                                            <div style="display: flex; align-items: center; gap: 10px; margin-left: auto;">
+                                                <select id="access-timeout-minutes" aria-label="Inactivity timeout duration" style="height: 34px; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: #0F172A; background: #FFFFFF;">
+                                                    <option value="1">1 min (Quick Test)</option>
+                                                    <option value="5">5 minutes</option>
+                                                    <option value="10">10 minutes</option>
+                                                    <option value="15" selected>15 minutes</option>
+                                                    <option value="30">30 minutes</option>
+                                                    <option value="60">60 minutes</option>
+                                                </select>
+                                                <label class="settings-switch"><input type="checkbox" id="access-auto-timeout-toggle" checked><span class="settings-slider"></span></label>
+                                            </div>
                                         </div>
                                     </div>
                                     <div class="settings-actions-row">
-                                        <button type="button" class="settings-blue-btn settings-save-pref-btn"><i data-lucide="save"></i> Save Access Control</button>
+                                        <button type="button" class="settings-blue-btn" id="settings-save-access-btn"><i data-lucide="save"></i> Save Access Control</button>
                                     </div>
                                 </div>
                             </div>
@@ -2791,6 +2804,26 @@
     </div>
     <div class="modal" id="profile-modal" hidden><div class="modal-card"><div class="modal-heading"><div><h2>View Profile</h2><p>Update your personal information.</p></div><button type="button" class="modal-close profile-close" aria-label="Close profile"><i data-lucide="x"></i></button></div><form id="profile-form"><div class="profile-photo-editor"><div class="avatar profile-preview" id="profile-preview">KR</div><label class="outline-button">Change photo<input id="profile-photo" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div><label>Full name<input name="full_name" required></label><label>Position / designation<input name="position"></label><label>Phone number<input name="phone"></label><button class="primary-button" type="submit">Save profile</button></form></div></div>
     <div class="modal" id="password-modal" hidden><div class="modal-card"><div class="modal-heading"><div><h2>Account Settings</h2><p>Change your account password.</p></div><button type="button" class="modal-close password-close" aria-label="Close account settings"><i data-lucide="x"></i></button></div><form id="password-form"><label>New password<input name="password" type="password" minlength="8" required placeholder="At least 8 characters"></label><label>Confirm password<input name="confirmation" type="password" minlength="8" required placeholder="Repeat your new password"></label><button class="primary-button" type="submit">Update password</button></form></div></div>
+    <div class="modal" id="session-timeout-modal" hidden style="z-index: 9999;">
+        <div class="modal-card" style="max-width: 430px; padding: 24px;">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+                <span style="width:42px;height:42px;border-radius:12px;background:#FEF3C7;color:#D97706;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    <i data-lucide="timer" style="width:22px;height:22px;"></i>
+                </span>
+                <div>
+                    <h2 style="margin:0;font-size:17px;color:#0F172A;">Session Expiring Soon</h2>
+                    <p style="margin:2px 0 0;font-size:12.5px;color:#64748B;">Auto Session Timeout is active for security</p>
+                </div>
+            </div>
+            <p style="margin:0 0 18px;font-size:13.5px;line-height:1.55;color:#334155;">
+                No activity has been detected. You will be automatically signed out in <strong id="session-timeout-countdown" style="color:#DC2626;font-size:15px;">30s</strong>.
+            </p>
+            <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="outline-button" id="session-timeout-logout-btn">Sign Out Now</button>
+                <button type="button" class="primary-button" id="session-timeout-stay-btn">Stay Logged In</button>
+            </div>
+        </div>
+    </div>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="{{ url_for('static', filename='live-clock.js') }}"></script>
@@ -3025,8 +3058,194 @@
             if (typeof loadNotifications === 'function') {
                 loadNotifications();
             }
+            if (result.session_timeout && typeof applySessionTimeoutPolicy === 'function') {
+                applySessionTimeoutPolicy(result.session_timeout);
+            }
             renderAdminProfileView();
         };
+
+        // ====================================================================
+        // Real Auto Session Timeout (Inactivity Watcher + Warning Countdown)
+        // ====================================================================
+        const LAST_ACTIVITY_STORAGE_KEY = 'smartbarangay_last_activity_ts';
+        let sessionTimeoutEnabled = true;
+        let sessionTimeoutMinutes = 15;
+        let lastUserActivityTs = Date.now();
+        let lastKeepalivePingTs = Date.now();
+        let sessionTimeoutLoggingOut = false;
+        let sessionTimeoutInterval = null;
+
+        const sessionTimeoutModal = document.querySelector('#session-timeout-modal');
+        const sessionTimeoutCountdownEl = document.querySelector('#session-timeout-countdown');
+        const accessTimeoutToggleEl = document.querySelector('#access-auto-timeout-toggle');
+        const accessTimeoutMinutesEl = document.querySelector('#access-timeout-minutes');
+
+        const syncAccessControlInputs = () => {
+            if (accessTimeoutToggleEl) accessTimeoutToggleEl.checked = Boolean(sessionTimeoutEnabled);
+            if (accessTimeoutMinutesEl) {
+                const targetVal = String(sessionTimeoutMinutes);
+                if (!Array.from(accessTimeoutMinutesEl.options).some((o) => o.value === targetVal)) {
+                    const opt = document.createElement('option');
+                    opt.value = targetVal;
+                    opt.textContent = `${targetVal} minutes`;
+                    accessTimeoutMinutesEl.appendChild(opt);
+                }
+                accessTimeoutMinutesEl.value = targetVal;
+                accessTimeoutMinutesEl.disabled = !sessionTimeoutEnabled;
+                accessTimeoutMinutesEl.style.opacity = sessionTimeoutEnabled ? '1' : '0.5';
+            }
+        };
+
+        const markUserActivity = (forceKeepalive = false) => {
+            if (sessionTimeoutLoggingOut) return;
+            // Don't silently dismiss the warning modal on stray mousemove; require explicit "Stay Logged In"
+            if (!forceKeepalive && sessionTimeoutModal && !sessionTimeoutModal.hidden) return;
+            const now = Date.now();
+            if (!forceKeepalive && (now - lastUserActivityTs) < 1000) return;
+            lastUserActivityTs = now;
+            try { localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(now)); } catch {}
+            // Keep server-side session idle clock synced at most once every 60s during active use
+            if (forceKeepalive || (now - lastKeepalivePingTs) >= 60000) {
+                lastKeepalivePingTs = now;
+                fetch('/api/session/keepalive', { method: 'POST' }).catch(() => {});
+            }
+        };
+
+        const performAutoTimeoutLogout = async () => {
+            if (sessionTimeoutLoggingOut) return;
+            sessionTimeoutLoggingOut = true;
+            if (sessionTimeoutInterval) {
+                clearInterval(sessionTimeoutInterval);
+                sessionTimeoutInterval = null;
+            }
+            try { localStorage.setItem('smartbarangay_timeout_logout_at', String(Date.now())); } catch {}
+            try {
+                await fetch('/api/logout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason: 'timeout' })
+                });
+            } catch {}
+            window.location.href = '/login?reason=timeout';
+        };
+
+        const tickSessionTimeout = () => {
+            if (sessionTimeoutLoggingOut || !sessionTimeoutEnabled) {
+                if (sessionTimeoutModal) sessionTimeoutModal.hidden = true;
+                return;
+            }
+            const storedTs = Number(localStorage.getItem(LAST_ACTIVITY_STORAGE_KEY) || 0);
+            if (storedTs > lastUserActivityTs) {
+                lastUserActivityTs = storedTs;
+            }
+            const totalMs = Math.max(1, Number(sessionTimeoutMinutes) || 15) * 60 * 1000;
+            const warnWindowMs = totalMs <= 90000 ? 15000 : 30000;
+            const elapsedMs = Date.now() - lastUserActivityTs;
+            const remainingMs = totalMs - elapsedMs;
+
+            if (remainingMs <= 0) {
+                performAutoTimeoutLogout();
+                return;
+            }
+            if (remainingMs <= warnWindowMs) {
+                const remSec = Math.max(1, Math.ceil(remainingMs / 1000));
+                if (sessionTimeoutCountdownEl) sessionTimeoutCountdownEl.textContent = `${remSec}s`;
+                if (sessionTimeoutModal && sessionTimeoutModal.hidden) {
+                    sessionTimeoutModal.hidden = false;
+                    lucide.createIcons();
+                }
+            } else if (sessionTimeoutModal && !sessionTimeoutModal.hidden) {
+                sessionTimeoutModal.hidden = true;
+            }
+        };
+
+        const applySessionTimeoutPolicy = (policy) => {
+            if (!policy || typeof policy !== 'object') return;
+            if (typeof policy.enabled === 'boolean') sessionTimeoutEnabled = policy.enabled;
+            if (typeof policy.auto_session_timeout === 'boolean') sessionTimeoutEnabled = policy.auto_session_timeout;
+            const mins = Number(policy.minutes ?? policy.session_timeout_minutes);
+            if (Number.isFinite(mins) && mins >= 1) {
+                sessionTimeoutMinutes = Math.min(120, Math.max(1, Math.round(mins)));
+            }
+            syncAccessControlInputs();
+            if (!sessionTimeoutEnabled && sessionTimeoutModal) {
+                sessionTimeoutModal.hidden = true;
+            }
+            lastUserActivityTs = Date.now();
+            try { localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(lastUserActivityTs)); } catch {}
+            if (!sessionTimeoutInterval) {
+                sessionTimeoutInterval = setInterval(tickSessionTimeout, 1000);
+            }
+        };
+
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach((evt) => {
+            window.addEventListener(evt, () => markUserActivity(false), { passive: true });
+        });
+        window.addEventListener('storage', (event) => {
+            if (event.key === 'smartbarangay_timeout_logout_at' && event.newValue) {
+                window.location.href = '/login?reason=timeout';
+            } else if (event.key === LAST_ACTIVITY_STORAGE_KEY && event.newValue) {
+                const ts = Number(event.newValue);
+                if (ts > lastUserActivityTs) {
+                    lastUserActivityTs = ts;
+                    if (sessionTimeoutModal) sessionTimeoutModal.hidden = true;
+                }
+            }
+        });
+        document.querySelector('#session-timeout-stay-btn')?.addEventListener('click', () => {
+            if (sessionTimeoutModal) sessionTimeoutModal.hidden = true;
+            markUserActivity(true);
+            showToast('Session extended');
+        });
+        document.querySelector('#session-timeout-logout-btn')?.addEventListener('click', () => {
+            performAutoTimeoutLogout();
+        });
+        accessTimeoutToggleEl?.addEventListener('change', () => {
+            if (accessTimeoutMinutesEl) {
+                accessTimeoutMinutesEl.disabled = !accessTimeoutToggleEl.checked;
+                accessTimeoutMinutesEl.style.opacity = accessTimeoutToggleEl.checked ? '1' : '0.5';
+            }
+        });
+        document.querySelector('#settings-save-access-btn')?.addEventListener('click', async () => {
+            const enabled = Boolean(accessTimeoutToggleEl?.checked);
+            const minutes = Number(accessTimeoutMinutesEl?.value || 15);
+            const confirmed = await showConfirmModal({
+                title: 'Save Access Control Settings?',
+                message: enabled
+                    ? `Enable Auto Session Timeout after ${minutes} minute(s) of inactivity?`
+                    : 'Disable Auto Session Timeout for inactive sessions?',
+                confirmText: 'Yes, Save',
+                cancelText: 'No',
+                tone: 'primary',
+                icon: 'shield-check'
+            });
+            if (!confirmed) return;
+            try {
+                const resp = await fetch('/api/settings/access-control', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        auto_session_timeout: enabled,
+                        session_timeout_minutes: minutes
+                    })
+                });
+                const resJson = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    showToast(resJson.error || 'Could not save Access Control settings');
+                    return;
+                }
+                applySessionTimeoutPolicy(resJson.data || { enabled, minutes });
+                showToast(
+                    enabled
+                        ? `Auto Session Timeout active (${minutes} min inactivity)`
+                        : 'Auto Session Timeout disabled'
+                );
+            } catch {
+                showToast('Could not reach the server API');
+            }
+        });
+        applySessionTimeoutPolicy({ enabled: true, minutes: 15 });
+
         applyRoleAccess();
 
         const loadOfficialDashboard = async () => {
