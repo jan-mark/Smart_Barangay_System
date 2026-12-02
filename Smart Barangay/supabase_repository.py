@@ -263,37 +263,72 @@ class SupabaseRepository:
                 pass
         return {}
 
+    def _refresh_official_meta(self, force: bool = False) -> None:
+        import time
+
+        now_ts = time.time()
+        last_ts = float(getattr(self, "_official_meta_cloud_ts", 0.0) or 0.0)
+        if not force and (now_ts - last_ts) < 5.0:
+            return
+        local_meta = self._load_official_meta()
+        cloud_meta = self.load_cloud_json("officials_metadata.json")
+        if isinstance(cloud_meta, dict):
+            merged: dict[str, dict[str, Any]] = {}
+            for k, v in local_meta.items():
+                if isinstance(v, dict):
+                    merged[str(k)] = dict(v)
+            for k, v in cloud_meta.items():
+                if isinstance(v, dict):
+                    merged[str(k)] = {**merged.get(str(k), {}), **v}
+            self._official_meta = merged
+            try:
+                with open(self._official_meta_path, "w", encoding="utf-8") as f:
+                    json.dump(self._official_meta, f, indent=2)
+            except Exception:
+                pass
+        elif local_meta:
+            self._official_meta = {**local_meta, **self._official_meta}
+        self._official_meta_cloud_ts = now_ts
+
     def _save_official_meta(self) -> None:
+        import time
+
         try:
             with open(self._official_meta_path, "w", encoding="utf-8") as f:
                 json.dump(self._official_meta, f, indent=2)
         except Exception:
             pass
+        try:
+            self.save_cloud_json("officials_metadata.json", self._official_meta)
+        except Exception:
+            pass
+        self._official_meta_cloud_ts = time.time()
 
     def _update_official_meta(self, official_id: Any, data: dict[str, Any]) -> None:
         if official_id is None:
             return
-        self._official_meta = self._load_official_meta()
+        self._refresh_official_meta(force=False)
         updates = {k: data[k] for k in ("status", "phone", "position", "department") if k in data and data[k] is not None}
         if not updates:
             return
         key = str(official_id)
-        entry = self._official_meta.get(key, {})
+        entry = dict(self._official_meta.get(key, {}))
         entry.update(updates)
         self._official_meta[key] = entry
         self._save_official_meta()
 
     def is_official_archived(self, user_id: Any, email: str | None = None) -> bool:
-        meta = self._load_official_meta()
+        self._refresh_official_meta(force=False)
+        meta = self._official_meta
         if user_id:
-            entry = meta.get(str(user_id), {})
-            if str(entry.get("status") or "Active").strip().lower() == "archived":
-                return True
+            entry = meta.get(str(user_id))
+            if isinstance(entry, dict) and "status" in entry:
+                return str(entry.get("status") or "Active").strip().lower() == "archived"
         if email:
             em_key = f"email:{email.strip().lower()}"
-            entry = meta.get(em_key, {})
-            if str(entry.get("status") or "Active").strip().lower() == "archived":
-                return True
+            entry = meta.get(em_key)
+            if isinstance(entry, dict) and "status" in entry:
+                return str(entry.get("status") or "Active").strip().lower() == "archived"
         return False
 
     def _load_ann_meta(self) -> dict[str, dict[str, Any]]:
@@ -929,7 +964,8 @@ class SupabaseRepository:
 
     def list_officials(self) -> list[dict[str, Any]]:
         fields = "id,email,full_name,department,position,phone,role,created_at"
-        meta = self._load_official_meta()
+        self._refresh_official_meta(force=False)
+        meta = self._official_meta
 
         def _attach_meta(rows_in: list[dict[str, Any]]) -> list[dict[str, Any]]:
             enriched = []
@@ -946,7 +982,9 @@ class SupabaseRepository:
                     continue
                 if em:
                     seen_emails.add(em)
-                m = meta.get(str(item.get("id") or ""), {}) or (meta.get(f"email:{em}", {}) if em else {})
+                id_meta = meta.get(str(item.get("id") or ""))
+                em_meta = meta.get(f"email:{em}") if em else None
+                m = id_meta if isinstance(id_meta, dict) and id_meta else (em_meta if isinstance(em_meta, dict) else {})
                 item["status"] = m.get("status") or item.get("status") or "Active"
                 if not item.get("phone") and m.get("phone"):
                     item["phone"] = m["phone"]
@@ -954,12 +992,12 @@ class SupabaseRepository:
             return enriched
 
         try:
-            client = self._require_client()
+            client = self._require_server() if self.server_configured else self._require_client()
             try:
                 response = (
                     client.table("profiles")
                     .select(fields)
-                    .in_("role", ["barangay_official", "admin"])
+                    .in_("role", ["barangay_official", "official", "admin"])
                     .order("created_at")
                     .execute()
                 )
@@ -969,7 +1007,7 @@ class SupabaseRepository:
                 response = (
                     client.table("profiles")
                     .select("id,email,full_name,department,position,role,created_at")
-                    .in_("role", ["barangay_official", "admin"])
+                    .in_("role", ["barangay_official", "official", "admin"])
                     .order("created_at")
                     .execute()
                 )
@@ -980,7 +1018,7 @@ class SupabaseRepository:
             for row in rows:
                 r = str(row.get("role") or "").strip().lower()
                 pos = str(row.get("position") or "").strip().lower()
-                if r == "barangay_official" or (r == "admin" and "secretary" in pos):
+                if r in ("barangay_official", "official") or (r == "admin" and "secretary" in pos):
                     result.append(row)
             enriched = _attach_meta(result)
             self.offline_store.save_table_snapshot("officials", enriched)
@@ -1229,26 +1267,47 @@ class SupabaseRepository:
             except Exception as create_err:
                 err_msg = str(create_err).lower()
                 if "already been registered" in err_msg or "already exists" in err_msg:
-                    # Check if this is an orphaned Auth user with no profiles row
-                    existing_auth_user = None
+                    # Look up existing user via profiles first, then Auth admin list
+                    candidate_id = None
+                    existing_prof_row = None
                     try:
-                        auth_users = client.auth.admin.list_users()
-                        for au in auth_users or []:
-                            if str(getattr(au, "email", "") or "").strip().lower() == clean_email:
-                                existing_auth_user = au
-                                break
-                    except Exception:
-                        existing_auth_user = None
-
-                    if existing_auth_user:
-                        candidate_id = str(existing_auth_user.id)
-                        existing_prof = (
+                        by_email = (
                             client.table("profiles")
-                            .select("id,role,position,full_name")
-                            .eq("id", candidate_id)
+                            .select("id,role,position,full_name,email")
+                            .eq("email", clean_email)
+                            .limit(1)
                             .execute()
                         )
-                        if not existing_prof.data:
+                        if by_email.data:
+                            existing_prof_row = by_email.data[0]
+                            candidate_id = str(existing_prof_row["id"])
+                    except Exception:
+                        pass
+
+                    if not candidate_id:
+                        try:
+                            auth_users = client.auth.admin.list_users(page=1, per_page=1000)
+                        except TypeError:
+                            auth_users = client.auth.admin.list_users()
+                        except Exception:
+                            auth_users = []
+                        for au in auth_users or []:
+                            if str(getattr(au, "email", "") or "").strip().lower() == clean_email:
+                                candidate_id = str(au.id)
+                                break
+
+                    if candidate_id:
+                        if existing_prof_row is None:
+                            existing_prof = (
+                                client.table("profiles")
+                                .select("id,role,position,full_name,email")
+                                .eq("id", candidate_id)
+                                .limit(1)
+                                .execute()
+                            )
+                            existing_prof_row = existing_prof.data[0] if existing_prof.data else None
+
+                        if not existing_prof_row:
                             # Orphaned Auth user (deleted from profiles previously) — reclaim and update password
                             client.auth.admin.update_user_by_id(
                                 candidate_id,
@@ -1256,13 +1315,22 @@ class SupabaseRepository:
                             )
                             user_id = candidate_id
                         else:
-                            if self.is_official_archived(candidate_id, clean_email):
+                            ex_role = str(existing_prof_row.get("role") or "").strip().lower()
+                            if ex_role in ("resident", ""):
+                                # Existing resident mobile-app user being appointed/registered as a Barangay Official
+                                client.auth.admin.update_user_by_id(
+                                    candidate_id,
+                                    {"password": password, "email_confirm": True},
+                                )
+                                user_id = candidate_id
+                            elif self.is_official_archived(candidate_id, clean_email):
                                 raise ValueError(
                                     "This official is currently archived. Restore them in Settings → Archives."
                                 )
-                            raise ValueError(
-                                "A user with this email address has already been registered"
-                            )
+                            else:
+                                raise ValueError(
+                                    "An official with this email address has already been registered."
+                                )
                     else:
                         raise ValueError(
                             "A user with this email address has already been registered"
@@ -1332,7 +1400,14 @@ class SupabaseRepository:
                 )
 
             self._mark_online()
-            created_profile = profile.data[0]
+            created_profile = dict(profile.data[0])
+            created_profile["status"] = "Active"
+            # Always mark newly registered official as Active (clearing any stale archived metadata for this email/ID)
+            active_meta: dict[str, Any] = {"status": "Active"}
+            if phone:
+                active_meta["phone"] = phone
+            self._update_official_meta(str(created_profile.get("id") or user_id), active_meta)
+            self._update_official_meta(f"email:{clean_email}", active_meta)
             self.offline_store.upsert_cached_row("officials", created_profile, is_local_only=False)
             self.offline_store.cache_official_credentials(clean_email, password, {
                 **created_profile,

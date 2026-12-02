@@ -3431,7 +3431,7 @@
         };
         const loadOfficials = async () => {
             try {
-                const response = await fetch('/api/officials');
+                const response = await fetch(`/api/officials?_t=${Date.now()}`, { cache: 'no-store' });
                 if (!response.ok) throw new Error();
                 officialsData = (await response.json()).data || [];
             } catch {
@@ -11488,6 +11488,10 @@
                 officialForm?.reset();
                 setOfficialModalMode(null);
                 evaluateOfficialPassword();
+                activeOfficialTab = 'Active';
+                document.querySelectorAll('#official-status-tabs .ann-tab').forEach((btn) => {
+                    btn.classList.toggle('active', btn.dataset.officialTab === 'Active');
+                });
                 await loadOfficials();
             } catch {
                 showToast('Could not reach the server API');

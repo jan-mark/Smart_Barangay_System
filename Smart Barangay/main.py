@@ -1898,7 +1898,9 @@ def officials():
     if not supabase_repository.server_configured:
         return server_data_unavailable()
     try:
-        return jsonify({"data": supabase_repository.list_officials(), "configured": True})
+        resp = make_response(jsonify({"data": supabase_repository.list_officials(), "configured": True}))
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return resp
     except RepositoryConfigurationError as error:
         return jsonify({"error": str(error), "configured": False}), 503
     except Exception as error:
