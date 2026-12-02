@@ -684,7 +684,7 @@
                     </div>
                 </div>
 
-                <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div><button class="walkin-open-btn" type="button" id="open-walkin-doc-btn"><i data-lucide="file-plus-2"></i><span>Walk-In Request</span></button></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Walk-In">Walk-In</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
+                <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="doc-duty-official-wrap" style="display:inline-flex;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;height:40px;box-shadow:0 1px 2px rgba(15,23,42,0.04);" title="Active Barangay Official on Duty shown under Attested by on Certificate of Indigency"><i data-lucide="user-check" style="width:15px;height:15px;color:#1D4ED8;flex-shrink:0;"></i><span style="font-size:11.5px;font-weight:600;color:#64748B;white-space:nowrap;">Official on Duty:</span><select id="doc-duty-official-select" aria-label="Barangay Official on Duty for Certificate of Indigency" style="border:none;outline:none;background:transparent;font-size:12.5px;font-weight:600;color:#0F172A;cursor:pointer;max-width:210px;"><option value="">Auto (Available Official)</option></select></div><button class="walkin-open-btn" type="button" id="open-walkin-doc-btn"><i data-lucide="file-plus-2"></i><span>Walk-In Request</span></button></div></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Walk-In">Walk-In</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
 
                 <div class="app-view" id="concerns-view" hidden>
                     <section class="page-heading">
@@ -1068,6 +1068,11 @@
                                                 <label>Punong Barangay
                                                     <input name="punong_barangay" value="" placeholder="e.g., Hon. Juan Dela Cruz" required>
                                                     <small style="display:block;margin-top:4px;color:#64748B;font-size:11.5px;font-weight:400;">Automatically used as the Punong Barangay signatory on all generated PDF certificates, reports, and official emails.</small>
+                                                </label>
+                                                <label>Barangay Official on Duty (Indigency)
+                                                    <input name="official_on_duty" id="settings-official-on-duty" list="official-on-duty-datalist" value="" placeholder="Select or enter available Barangay Official on duty">
+                                                    <datalist id="official-on-duty-datalist"></datalist>
+                                                    <small style="display:block;margin-top:4px;color:#64748B;font-size:11.5px;font-weight:400;">Shown under "Attested by" on Certificate of Indigency PDFs. Leave blank to auto-pick an available active Barangay Official.</small>
                                                 </label>
                                                 <label>Contact Number
                                                     <input name="contact_number" value="0917 123 4567" placeholder="e.g., 09XX XXX XXXX">
@@ -2082,6 +2087,16 @@
                         </label>
                     </div>
 
+                    <!-- Certificate of Indigency Only Field -->
+                    <div id="walkin-indigency-fields" hidden style="margin-bottom: 10px;">
+                        <label class="walkin-field">
+                            <span>Barangay Official on Duty (Attested by)</span>
+                            <select name="attested_by" id="walkin-attested-by">
+                                <option value="">Auto (Available Barangay Official on Duty)</option>
+                            </select>
+                        </label>
+                    </div>
+
                     <label class="walkin-field">
                         <span id="walkin-purpose-label">Purpose <span class="req">*</span></span>
                         <input type="text" name="purpose" id="walkin-purpose" required placeholder="Enter purpose">
@@ -2308,6 +2323,19 @@
                     <span class="doc-v2-status-pill awaiting" id="doc-receipt-check-pill">Awaiting Upload</span>
                 </div>
                 <div class="doc-v2-receipt-body" id="doc-receipt-preview-box"></div>
+            </div>
+
+            <!-- Certificate of Indigency: Official on Duty Selector -->
+            <div class="doc-v2-section-card" id="doc-step2-indigency-duty-card" hidden>
+                <div class="doc-v2-section-head">
+                    <div class="doc-v2-section-head-left"><i data-lucide="user-check"></i><span>Attested By — Barangay Official on Duty</span></div>
+                </div>
+                <div style="padding: 12px 16px;">
+                    <select id="doc-step2-attested-select" style="width: 100%; height: 38px; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 12px; font-size: 13px; color: #0F172A; background: #FFFFFF;">
+                        <option value="">Auto (Available Barangay Official on Duty)</option>
+                    </select>
+                    <small style="display: block; margin-top: 5px; color: #64748B; font-size: 11.5px;">Select the available Barangay Official on duty to appear under "Attested by" on this Certificate of Indigency PDF.</small>
+                </div>
             </div>
 
             <div class="doc-v2-step2-footer">
@@ -3045,10 +3073,118 @@
                 showToast('Could not load barangay officials');
             }
             renderOfficials();
+            if (typeof loadDutyOfficialsRoster === 'function') loadDutyOfficialsRoster();
         };
         if (currentRole === 'super_admin') loadOfficials();
 
         const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[character]));
+
+        // Dynamic Barangay Official on Duty roster (used for Certificate of Indigency "Attested by")
+        let dutyOfficialsRoster = [];
+        let activeOfficialOnDuty = '';
+        let resolvedOfficialOnDuty = '';
+
+        const populateDutyOfficialSelect = (selectEl, selectedVal = '', includeAutoLabel = 'Auto (Available Barangay Official)') => {
+            if (!selectEl) return;
+            const chosen = String(selectedVal || '').trim();
+            const seen = new Set();
+            const options = [`<option value="">${escapeHtml(includeAutoLabel)}</option>`];
+            (dutyOfficialsRoster || []).forEach((off) => {
+                const name = String(off.full_name || '').trim();
+                if (!name) return;
+                const key = name.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                const posText = off.position ? ` — ${off.position}` : '';
+                options.push(`<option value="${escapeHtml(name)}">${escapeHtml(name + posText)}</option>`);
+            });
+            if (chosen && !seen.has(chosen.toLowerCase())) {
+                options.push(`<option value="${escapeHtml(chosen)}">${escapeHtml(chosen)}</option>`);
+            }
+            selectEl.innerHTML = options.join('');
+            selectEl.value = chosen;
+        };
+
+        const syncDutyOfficialControls = () => {
+            const autoLabel = resolvedOfficialOnDuty && !activeOfficialOnDuty
+                ? `Auto (${resolvedOfficialOnDuty})`
+                : 'Auto (Available Official)';
+            const headerSelect = document.querySelector('#doc-duty-official-select');
+            if (headerSelect) {
+                populateDutyOfficialSelect(headerSelect, activeOfficialOnDuty, autoLabel);
+            }
+            const walkinSelect = document.querySelector('#walkin-attested-by');
+            if (walkinSelect) {
+                const currentChoice = walkinSelect.value || activeOfficialOnDuty;
+                populateDutyOfficialSelect(
+                    walkinSelect,
+                    currentChoice,
+                    resolvedOfficialOnDuty ? `Auto (${resolvedOfficialOnDuty})` : 'Auto (Available Barangay Official on Duty)'
+                );
+            }
+            const datalistEl = document.querySelector('#official-on-duty-datalist');
+            if (datalistEl) {
+                datalistEl.innerHTML = (dutyOfficialsRoster || []).map((off) => {
+                    const name = String(off.full_name || '').trim();
+                    const posText = off.position ? ` (${off.position})` : '';
+                    return name ? `<option value="${escapeHtml(name)}">${escapeHtml(name + posText)}</option>` : '';
+                }).join('');
+            }
+            const settingsInput = document.querySelector('#settings-official-on-duty');
+            if (settingsInput && document.activeElement !== settingsInput) {
+                settingsInput.value = activeOfficialOnDuty || '';
+            }
+        };
+
+        const loadDutyOfficialsRoster = async () => {
+            try {
+                const resp = await fetch(`/api/officials/duty-roster?_t=${Date.now()}`, { cache: 'no-store' });
+                if (!resp.ok) return;
+                const data = await resp.json();
+                dutyOfficialsRoster = Array.isArray(data.officials) ? data.officials : [];
+                activeOfficialOnDuty = String(data.official_on_duty || '').trim();
+                resolvedOfficialOnDuty = String(data.resolved_official_on_duty || '').trim();
+                const headerSelect = document.querySelector('#doc-duty-official-select');
+                if (headerSelect && data.can_edit === false) {
+                    headerSelect.disabled = true;
+                }
+                syncDutyOfficialControls();
+            } catch {
+                // Keep existing state if offline
+            }
+        };
+        loadDutyOfficialsRoster();
+
+        document.querySelector('#doc-duty-official-select')?.addEventListener('change', async (event) => {
+            const chosen = String(event.target.value || '').trim();
+            try {
+                const resp = await fetch('/api/settings/official-on-duty', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ official_on_duty: chosen })
+                });
+                const resJson = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    showToast(resJson.error || 'Could not update Official on Duty');
+                    syncDutyOfficialControls();
+                    return;
+                }
+                activeOfficialOnDuty = String(resJson?.data?.official_on_duty || '').trim();
+                resolvedOfficialOnDuty = String(resJson?.data?.resolved_official_on_duty || '').trim();
+                if (typeof saveSettingsStore === 'function') {
+                    saveSettingsStore({ official_on_duty: activeOfficialOnDuty });
+                }
+                syncDutyOfficialControls();
+                showToast(
+                    activeOfficialOnDuty
+                        ? `Barangay Official on Duty set to ${activeOfficialOnDuty}`
+                        : 'Official on Duty set to Auto (available Barangay Official)'
+                );
+            } catch {
+                showToast('Could not save Official on Duty');
+                syncDutyOfficialControls();
+            }
+        });
         const chartWidth = 820;
         const chartTop = 10;
         const chartBottom = 220;
@@ -4803,6 +4939,26 @@
                     };
                 }
 
+                const isIndigencyDoc = String(docRecord.document_type || '').trim() === 'Certificate of Indigency';
+                const step2DutyCard = document.querySelector('#doc-step2-indigency-duty-card');
+                const step2DutySelect = document.querySelector('#doc-step2-attested-select');
+                if (step2DutyCard) step2DutyCard.hidden = !isIndigencyDoc;
+                if (isIndigencyDoc && step2DutySelect) {
+                    const preselectedDuty = String(docRecord.attested_by || activeOfficialOnDuty || '').trim();
+                    const autoLbl = resolvedOfficialOnDuty ? `Auto (${resolvedOfficialOnDuty})` : 'Auto (Available Barangay Official on Duty)';
+                    populateDutyOfficialSelect(step2DutySelect, preselectedDuty, autoLbl);
+                    step2DutySelect.disabled = Boolean(isAlreadyApproved || docReleasedFlag);
+                    if (!dutyOfficialsRoster.length && typeof loadDutyOfficialsRoster === 'function') {
+                        loadDutyOfficialsRoster().then(() => {
+                            populateDutyOfficialSelect(
+                                step2DutySelect,
+                                String(docRecord.attested_by || activeOfficialOnDuty || '').trim(),
+                                resolvedOfficialOnDuty ? `Auto (${resolvedOfficialOnDuty})` : 'Auto (Available Barangay Official on Duty)'
+                            );
+                        });
+                    }
+                }
+
                 const syncStep2ActionButtons = () => {
                     const hasReceipt = Boolean(docRecord.receipt_submitted_at || docRecord.receipt_file_url || docRecord.receipt_ref_no);
                     const canProceedRelease = isFreeDoc || hasReceipt || isAlreadyApproved || docReleasedFlag;
@@ -4821,6 +4977,9 @@
                     if (rejectReceiptBtn) {
                         rejectReceiptBtn.style.display = !isFreeDoc && hasReceipt && !isAlreadyApproved && !docReleasedFlag ? 'inline-flex' : 'none';
                         rejectReceiptBtn.disabled = !hasReceipt;
+                    }
+                    if (step2DutySelect) {
+                        step2DutySelect.disabled = Boolean(isAlreadyApproved || docReleasedFlag);
                     }
                 };
                 syncStep2ActionButtons();
@@ -4871,8 +5030,9 @@
                     });
                     if (!confirmed) return;
                     const remarksVal = remarksInput ? remarksInput.value.trim() : '';
+                    const chosenAttestedBy = isIndigencyDoc && step2DutySelect ? String(step2DutySelect.value || '').trim() : '';
                     approveBtn.disabled = true;
-                    const updated = await updateDocumentStatusQuick(button.dataset.id, 'Approved', enteredFee, {
+                    const approvalPayload = {
                         verification_status: 'Verified',
                         payment_status: 'Verified',
                         resident_email: emailInput ? emailInput.value.trim() : defaultEmail,
@@ -4880,7 +5040,11 @@
                         action_performed: 'Payment Verified & Document Released to Resident (Gmail Confirmation Sent)',
                         verification_remarks: remarksVal || null,
                         manual_checks: currentOverrides
-                    }, { keepModalOpen: true });
+                    };
+                    if (isIndigencyDoc && chosenAttestedBy) {
+                        approvalPayload.attested_by = chosenAttestedBy;
+                    }
+                    const updated = await updateDocumentStatusQuick(button.dataset.id, 'Approved', enteredFee, approvalPayload, { keepModalOpen: true });
                     if (updated) {
                         Object.assign(docRecord, updated, { status: 'Approved', amount_paid: Number(enteredFee), payment_status: 'Verified' });
                         docReleasedFlag = true;
@@ -5212,6 +5376,7 @@
             const policy = getDocumentPolicy(chosen);
             const isFree = policy.fee === 0;
             const isBiz = chosen === 'Business Clearance';
+            const isIndigency = chosen === 'Certificate of Indigency';
 
             if (walkinDocTypeInput) walkinDocTypeInput.value = chosen;
             document.querySelectorAll('#walkin-doc-cards [data-walkin-doc]').forEach((card) => {
@@ -5246,6 +5411,16 @@
             }
             if (resAddr) resAddr.required = !isBiz;
 
+            const indigencyFields = document.querySelector('#walkin-indigency-fields');
+            const walkinAttestedSel = document.querySelector('#walkin-attested-by');
+            if (indigencyFields) indigencyFields.hidden = !isIndigency;
+            if (isIndigency && walkinAttestedSel) {
+                const autoLbl = resolvedOfficialOnDuty
+                    ? `Auto (${resolvedOfficialOnDuty})`
+                    : 'Auto (Available Barangay Official on Duty)';
+                populateDutyOfficialSelect(walkinAttestedSel, walkinAttestedSel.value || activeOfficialOnDuty, autoLbl);
+            }
+
             const purposeLabel = document.querySelector('#walkin-purpose-label');
             const purposeInput = document.querySelector('#walkin-purpose');
             if (purposeLabel) {
@@ -5269,6 +5444,7 @@
             if (walkinSuccessPanel) walkinSuccessPanel.hidden = true;
             walkinForm.hidden = false;
             lastIssuedWalkInDoc = null;
+            if (typeof loadDutyOfficialsRoster === 'function') loadDutyOfficialsRoster();
             selectWalkInDocType('Barangay Clearance');
             walkinModal.hidden = false;
             if ((!residentData || residentData.length === 0) && typeof loadResidents === 'function') {
@@ -5370,6 +5546,9 @@
                 resident_email: String(fd.get('resident_email') || '').trim(),
                 business_name: String(fd.get('business_name') || '').trim(),
                 business_address: String(fd.get('business_address') || '').trim(),
+                attested_by: String(fd.get('document_type') || '').trim() === 'Certificate of Indigency'
+                    ? String(fd.get('attested_by') || '').trim()
+                    : '',
                 purpose: String(fd.get('purpose') || '').trim(),
                 payment_method: 'Walk-In',
             };
@@ -6145,6 +6324,7 @@
             municipality: 'Ormoc City',
             province: 'Leyte',
             punong_barangay: 'Hon. Nenito S. Anonat',
+            official_on_duty: '',
             contact_number: '0917 123 4567',
             email_address: 'brgy.donfelipe@ormoc.gov.ph',
             latitude: '11.0050',
@@ -6355,6 +6535,7 @@
                 municipality: fd.get('municipality'),
                 province: fd.get('province'),
                 punong_barangay: fd.get('punong_barangay'),
+                official_on_duty: String(fd.get('official_on_duty') || '').trim(),
                 contact_number: fd.get('contact_number'),
                 email_address: fd.get('email_address'),
                 latitude: fd.get('latitude'),
@@ -6364,6 +6545,7 @@
             if (brgyPayload.punong_barangay) {
                 window.__activePunongBarangay = String(brgyPayload.punong_barangay).trim();
             }
+            activeOfficialOnDuty = brgyPayload.official_on_duty;
             try {
                 const resp = await fetch('/api/settings/barangay', {
                     method: 'PUT',
@@ -6376,14 +6558,17 @@
                 if (savedCfg.punong_barangay) {
                     window.__activePunongBarangay = String(savedCfg.punong_barangay).trim();
                 }
+                activeOfficialOnDuty = String(savedCfg.official_on_duty || '').trim();
                 const subEl = document.querySelector('#dashboard-subtitle');
                 if (subEl && savedCfg.barangay_name) {
                     subEl.textContent = `${savedCfg.barangay_name} · ${savedCfg.municipality || ''}, ${savedCfg.province || ''}`;
                 }
                 if (typeof renderOfficials === 'function') renderOfficials();
+                if (typeof loadDutyOfficialsRoster === 'function') loadDutyOfficialsRoster();
                 showToast(resp.ok ? 'Barangay profile saved! PDFs and reports will now use these details.' : 'Saved locally (database sync pending)');
             } catch {
                 if (typeof renderOfficials === 'function') renderOfficials();
+                if (typeof syncDutyOfficialControls === 'function') syncDutyOfficialControls();
                 showToast('General settings saved locally');
             }
         });
@@ -6398,9 +6583,10 @@
                 if (cfg.punong_barangay) {
                     window.__activePunongBarangay = String(cfg.punong_barangay).trim();
                 }
+                activeOfficialOnDuty = String(cfg.official_on_duty || '').trim();
                 const genForm = document.querySelector('#settings-general-form');
                 if (genForm) {
-                    ['barangay_name', 'municipality', 'province', 'punong_barangay', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
+                    ['barangay_name', 'municipality', 'province', 'punong_barangay', 'official_on_duty', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
                         if (genForm.elements[k] && cfg[k] !== undefined && cfg[k] !== null) genForm.elements[k].value = cfg[k];
                     });
                 }
@@ -6409,6 +6595,7 @@
                     subEl.textContent = `${cfg.barangay_name} · ${cfg.municipality || ''}, ${cfg.province || ''}`;
                 }
                 if (typeof renderOfficials === 'function') renderOfficials();
+                if (typeof syncDutyOfficialControls === 'function') syncDutyOfficialControls();
             })
             .catch(() => {});
 
@@ -6424,7 +6611,7 @@
                 icon: 'rotate-ccw'
             });
             if (!confirmed) return;
-            ['barangay_name', 'municipality', 'province', 'punong_barangay', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
+            ['barangay_name', 'municipality', 'province', 'punong_barangay', 'official_on_duty', 'contact_number', 'email_address', 'latitude', 'longitude'].forEach((k) => {
                 if (genForm.elements[k]) genForm.elements[k].value = '';
             });
             showToast('Form cleared — enter your barangay details and click Save Changes');

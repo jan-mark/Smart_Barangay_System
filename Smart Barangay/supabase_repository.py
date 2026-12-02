@@ -484,6 +484,7 @@ class SupabaseRepository:
         "applicant_gender",
         "applicant_age",
         "or_number",
+        "attested_by",
     )
 
     def _update_doc_meta(self, row_id: Any, data: dict[str, Any]) -> None:

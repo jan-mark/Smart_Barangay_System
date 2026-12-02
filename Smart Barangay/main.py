@@ -2082,6 +2082,7 @@ DEFAULT_BARANGAY_SETTINGS = {
     "municipality": "Ormoc City",
     "province": "Leyte",
     "punong_barangay": "Hon. Nenito S. Anonat",
+    "official_on_duty": "",
     "contact_number": "0917 123 4567",
     "email_address": "brgy.donfelipe@ormoc.gov.ph",
     "latitude": 11.0050,
@@ -2089,6 +2090,12 @@ DEFAULT_BARANGAY_SETTINGS = {
 }
 _BRGY_SETTINGS_META_KEY = "barangay_settings_v1"
 _BRGY_SETTINGS_CLOUD_FILE = "barangay_settings.json"
+_INDIGENCY_ATTESTED_META_KEY = "indigency_attested_v1"
+_INDIGENCY_ATTESTED_CLOUD_FILE = "indigency_attested.json"
+
+
+def _strip_hon_prefix(name: str) -> str:
+    return re.sub(r"^\s*hon\.?\s+", "", str(name or "").strip(), flags=re.IGNORECASE).strip().lower()
 
 
 def _find_active_punong_barangay_official() -> str:
@@ -2107,6 +2114,90 @@ def _find_active_punong_barangay_official() -> str:
     return ""
 
 
+def _list_duty_officials(captain_name: str = "") -> list[dict]:
+    """Return active registered barangay officials available to serve as Official on Duty (excluding Punong Barangay)."""
+    captain_key = _strip_hon_prefix(captain_name)
+    roster: list[dict] = []
+    seen_names: set[str] = set()
+    try:
+        for off in supabase_repository.list_officials() or []:
+            status = str(off.get("status") or "Active").strip().lower()
+            if status in ("archived", "inactive", "suspended"):
+                continue
+            name = str(off.get("full_name") or "").strip()
+            if not name:
+                continue
+            pos = str(off.get("position") or "").strip()
+            pos_lower = pos.lower()
+            if any(k in pos_lower for k in ("punong barangay", "barangay captain", "brgy. captain", "brgy captain")):
+                continue
+            name_key = _strip_hon_prefix(name)
+            if captain_key and name_key == captain_key:
+                continue
+            if name_key in seen_names:
+                continue
+            seen_names.add(name_key)
+            role_val = str(off.get("role") or "barangay_official").strip().lower()
+            is_brgy_official = (
+                role_val == "barangay_official"
+                or any(k in pos_lower for k in ("kagawad", "councilor", "official"))
+            )
+            roster.append({
+                "id": off.get("id"),
+                "full_name": name,
+                "position": pos or "Barangay Official",
+                "department": str(off.get("department") or "").strip(),
+                "role": role_val,
+                "_priority": 0 if is_brgy_official else 1,
+            })
+    except Exception:
+        pass
+    roster.sort(key=lambda item: (item.get("_priority", 1), item["full_name"].lower()))
+    for item in roster:
+        item.pop("_priority", None)
+    return roster
+
+
+def _load_indigency_attested_map() -> dict[str, str]:
+    """Load per-document Indigency Official-on-Duty map (cloud primary + local SQLite fallback)."""
+    try:
+        cloud_map = supabase_repository.load_cloud_json(_INDIGENCY_ATTESTED_CLOUD_FILE)
+        if isinstance(cloud_map, dict):
+            cleaned = {str(k): str(v).strip() for k, v in cloud_map.items() if str(v or "").strip()}
+            try:
+                supabase_repository.offline_store.set_meta(_INDIGENCY_ATTESTED_META_KEY, json.dumps(cleaned))
+            except Exception:
+                pass
+            return cleaned
+    except Exception:
+        pass
+    try:
+        raw = supabase_repository.offline_store.get_meta(_INDIGENCY_ATTESTED_META_KEY)
+        if raw:
+            saved = json.loads(raw)
+            if isinstance(saved, dict):
+                return {str(k): str(v).strip() for k, v in saved.items() if str(v or "").strip()}
+    except Exception:
+        pass
+    return {}
+
+
+def _save_indigency_attested(doc_id: object, attested_name: str) -> None:
+    clean_name = str(attested_name or "").strip()[:180]
+    if doc_id is None or not clean_name:
+        return
+    mapping = _load_indigency_attested_map()
+    mapping[str(doc_id)] = clean_name
+    try:
+        supabase_repository.offline_store.set_meta(_INDIGENCY_ATTESTED_META_KEY, json.dumps(mapping))
+    except Exception:
+        pass
+    try:
+        supabase_repository.save_cloud_json(_INDIGENCY_ATTESTED_CLOUD_FILE, mapping)
+    except Exception:
+        pass
+
+
 def _save_barangay_settings_store(updated: dict) -> bool:
     """Persist barangay profile settings to Supabase Cloud Storage, SQLite meta, and optional SQL table."""
     cloud_saved = False
@@ -2120,7 +2211,8 @@ def _save_barangay_settings_store(updated: dict) -> bool:
         pass
     try:
         client = supabase_repository._require_server()
-        client.table("barangay_settings").upsert({"id": 1, **updated}).execute()
+        sql_payload = {k: v for k, v in updated.items() if k != "official_on_duty"}
+        client.table("barangay_settings").upsert({"id": 1, **sql_payload}).execute()
     except Exception:
         pass
     return cloud_saved
@@ -2135,7 +2227,10 @@ def get_barangay_settings() -> dict:
         cloud_saved = supabase_repository.load_cloud_json(_BRGY_SETTINGS_CLOUD_FILE)
         if isinstance(cloud_saved, dict) and cloud_saved:
             for k in DEFAULT_BARANGAY_SETTINGS:
-                if cloud_saved.get(k) not in (None, ""):
+                if k == "official_on_duty":
+                    if k in cloud_saved and cloud_saved.get(k) is not None:
+                        cfg[k] = str(cloud_saved[k]).strip()
+                elif cloud_saved.get(k) not in (None, ""):
                     cfg[k] = cloud_saved[k]
             if str(cloud_saved.get("punong_barangay") or "").strip():
                 has_saved_punong = True
@@ -2170,7 +2265,10 @@ def get_barangay_settings() -> dict:
                 saved = json.loads(raw)
                 if isinstance(saved, dict):
                     for k in DEFAULT_BARANGAY_SETTINGS:
-                        if saved.get(k) not in (None, ""):
+                        if k == "official_on_duty":
+                            if k in saved and saved.get(k) is not None:
+                                cfg[k] = str(saved[k]).strip()
+                        elif saved.get(k) not in (None, ""):
                             cfg[k] = saved[k]
                     if str(saved.get("punong_barangay") or "").strip():
                         has_saved_punong = True
@@ -2197,6 +2295,86 @@ def _resolve_punong_barangay(brgy_cfg: dict | None = None) -> str:
     return str(DEFAULT_BARANGAY_SETTINGS.get("punong_barangay") or "Punong Barangay").strip()
 
 
+def _resolve_official_on_duty(document: dict | None = None, brgy_cfg: dict | None = None) -> str:
+    """Resolve the Barangay Official on Duty for Certificate of Indigency (never hardcoded, never blindly using Punong Barangay)."""
+    cfg = brgy_cfg if isinstance(brgy_cfg, dict) else get_barangay_settings()
+    captain_name = _resolve_punong_barangay(cfg)
+
+    # 1. Explicit per-document attested_by (direct field or cloud-persisted map)
+    if isinstance(document, dict):
+        direct_att = str(document.get("attested_by") or "").strip()
+        if direct_att:
+            return direct_att
+        doc_id = document.get("id")
+        if doc_id is not None:
+            saved_att = _load_indigency_attested_map().get(str(doc_id), "").strip()
+            if saved_att:
+                return saved_att
+
+    # 2. Configured Official on Duty in Settings / Documents page
+    configured = str(cfg.get("official_on_duty") or "").strip()
+    if configured:
+        return configured
+
+    # 3. First available active registered Barangay Official (excluding Punong Barangay)
+    roster = _list_duty_officials(captain_name)
+    if roster:
+        return str(roster[0]["full_name"]).strip()
+
+    # 4. Clean blank line if no official is configured or registered yet
+    return ""
+
+
+@app.get("/api/officials/duty-roster")
+@login_required
+def api_duty_roster():
+    user = current_user() or {}
+    allowed_modules, _ = resolve_user_rbac(user)
+    brgy_cfg = get_barangay_settings()
+    captain_name = _resolve_punong_barangay(brgy_cfg)
+    roster = _list_duty_officials(captain_name)
+    saved_duty = str(brgy_cfg.get("official_on_duty") or "").strip()
+    resolved_duty = saved_duty or (roster[0]["full_name"] if roster else "")
+    resp = make_response(jsonify({
+        "officials": roster,
+        "official_on_duty": saved_duty,
+        "resolved_official_on_duty": resolved_duty,
+        "can_edit": ("Documents" in allowed_modules) or ("Settings" in allowed_modules),
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
+
+
+@app.put("/api/settings/official-on-duty")
+@login_required
+def api_update_official_on_duty():
+    user = current_user() or {}
+    allowed_modules, _ = resolve_user_rbac(user)
+    if "Documents" not in allowed_modules and "Settings" not in allowed_modules:
+        return jsonify({"error": "You do not have permission to update the Barangay Official on Duty."}), 403
+    payload = request.get_json(silent=True) or {}
+    official_on_duty = str(payload.get("official_on_duty") or "").strip()[:180]
+    updated = get_barangay_settings()
+    updated["official_on_duty"] = official_on_duty
+    updated["updated_at"] = manila_now().isoformat()
+    cloud_saved = _save_barangay_settings_store(updated)
+    record_audit_log(
+        "UPDATE_OFFICIAL_ON_DUTY",
+        "Documents",
+        f"Updated Barangay Official on Duty for Certificate of Indigency: {official_on_duty or 'Auto (available official)'}.",
+        severity="info",
+    )
+    resp = make_response(jsonify({
+        "data": {
+            "official_on_duty": official_on_duty,
+            "resolved_official_on_duty": _resolve_official_on_duty(None, updated),
+        },
+        "cloud_persisted": cloud_saved,
+    }))
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
+
+
 @app.get("/api/settings/barangay")
 @login_required
 def api_get_barangay_settings():
@@ -2217,6 +2395,8 @@ def api_update_barangay_settings():
     for field in ("barangay_name", "municipality", "province", "punong_barangay", "contact_number", "email_address"):
         if field in payload and str(payload[field] or "").strip():
             updated[field] = str(payload[field]).strip()[:180]
+    if "official_on_duty" in payload:
+        updated["official_on_duty"] = str(payload.get("official_on_duty") or "").strip()[:180]
     for coord in ("latitude", "longitude"):
         if coord in payload and payload[coord] not in (None, ""):
             try:
@@ -2230,7 +2410,7 @@ def api_update_barangay_settings():
     record_audit_log(
         "UPDATE_BARANGAY_SETTINGS",
         "Settings",
-        f"Updated barangay profile: {updated['barangay_name']}, {updated['municipality']}, {updated['province']} (Punong Barangay: {updated['punong_barangay']}).",
+        f"Updated barangay profile: {updated['barangay_name']}, {updated['municipality']}, {updated['province']} (Punong Barangay: {updated['punong_barangay']}, Official on Duty: {updated.get('official_on_duty') or 'Auto'}).",
         severity="info",
     )
     resp = make_response(jsonify({"data": updated, "cloud_persisted": cloud_saved}))
@@ -3807,6 +3987,9 @@ def create_walkin_document():
         or_number = str(payload.get("or_number") or "").strip()[:60] or None
         raw_pay_method = str(payload.get("payment_method") or "").strip()
         payment_method = "Walk-In (FREE)" if fixed_fee == 0 else (raw_pay_method or "Walk-In (Cash)")
+        attested_by_val = str(payload.get("attested_by") or "").strip()[:180] or None
+        if document_type == "Certificate of Indigency" and not attested_by_val:
+            attested_by_val = _resolve_official_on_duty() or None
 
         fee_desc = "FREE (₱0.00)" if fixed_fee == 0 else f"₱{fixed_fee:.2f} via {payment_method}"
         data: dict[str, object] = {
@@ -3830,6 +4013,7 @@ def create_walkin_document():
             "is_walk_in": True,
             "request_source": "Walk-In",
             "or_number": or_number,
+            "attested_by": attested_by_val,
             "amount_due": fixed_fee,
             "amount_paid": fixed_fee,
             "payment_status": "Verified",
@@ -3861,6 +4045,9 @@ def create_walkin_document():
 
         created = supabase_repository.insert_row("documents", data)
         doc_id = created.get("id")
+        if document_type == "Certificate of Indigency" and attested_by_val and doc_id is not None:
+            _save_indigency_attested(doc_id, attested_by_val)
+            created["attested_by"] = attested_by_val
         if not or_number and doc_id is not None:
             id_num = abs(int(doc_id))
             auto_ref = (
@@ -4290,9 +4477,15 @@ def update_document(document_id):
         "action_performed",
         "verification_remarks",
         "manual_checks",
+        "attested_by",
     ):
         if meta_field in payload:
             updates[meta_field] = payload[meta_field]
+    if updates.get("attested_by"):
+        clean_att = str(updates["attested_by"]).strip()[:180]
+        updates["attested_by"] = clean_att
+        if clean_att:
+            _save_indigency_attested(document_id, clean_att)
     updates["verified_by"] = official_name
     updates["verified_at"] = manila_now().isoformat()
 
@@ -4322,6 +4515,11 @@ def update_document(document_id):
         updates["expires_at"] = expires_date.isoformat()
         updates["validity_months"] = validity_months
         updates["validity_label"] = validity_label
+        if doc_type == "Certificate of Indigency":
+            resolved_att = str(updates.get("attested_by") or doc.get("attested_by") or _resolve_official_on_duty(doc)).strip()
+            if resolved_att:
+                updates["attested_by"] = resolved_att
+                _save_indigency_attested(document_id, resolved_att)
 
         merged_for_pdf = {**doc, **updates}
         pdf_bytes = None
@@ -4829,24 +5027,31 @@ def _certificate_pdf(document: dict) -> bytes:
             ]))
             return grid
 
-        if attested_by:
+        if attested_by is not None:
+            att_lbl_style = ParagraphStyle("AttLbl", parent=captain_sub_style, alignment=TA_LEFT)
+            att_name_style = ParagraphStyle("AttName", parent=captain_name_style, alignment=TA_LEFT)
+            att_sub_style = ParagraphStyle("AttSub", parent=captain_sub_style, alignment=TA_LEFT)
+            att_display = f"<u><b>{attested_by.strip().upper()}</b></u>" if attested_by.strip() else "___________________________"
             att_tbl = Table(
                 [
-                    [Paragraph("Attested by:", ParagraphStyle("AttLbl", parent=captain_sub_style, alignment=TA_LEFT, fontName="Times-Italic"))],
-                    [Spacer(1, 14)],
-                    [Paragraph(f"<u><b>{attested_by.upper()}</b></u>", captain_name_style)],
-                    [Paragraph(attested_title or "Barangay Official on Duty", captain_sub_style)],
+                    [Paragraph("Attested by:", att_lbl_style)],
+                    [Spacer(1, 16)],
+                    [Paragraph(att_display, att_name_style)],
+                    [Paragraph(attested_title or "Barangay Official on Duty", att_sub_style)],
                 ],
-                colWidths=[205],
+                colWidths=[usable_width],
                 hAlign="LEFT",
             )
             att_tbl.setStyle(TableStyle([
-                ("ALIGN", (0, 2), (-1, -1), "CENTER"),
+                ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                 ("TOPPADDING", (0, 0), (-1, -1), 1),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
             ]))
-            grid = Table([["", captain_tbl], [att_tbl, ""]], colWidths=[usable_width * 0.50, usable_width * 0.50])
+            grid = Table([["", captain_tbl], [att_tbl, ""]], colWidths=[usable_width * 0.45, usable_width * 0.55])
             grid.setStyle(TableStyle([
+                ("SPAN", (0, 1), (1, 1)),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 0),
@@ -4966,30 +5171,12 @@ def _certificate_pdf(document: dict) -> bytes:
         ]
 
     elif document_type == "Certificate of Indigency":
-        # Exact format matching Certificate of Indigency template (MAE LORAINE G. YU / ARIEL RIVERA)
+        # Exact format matching official Certificate of Indigency template
         desc_bits = [bit for bit in (age_display, gender_prose, civil_prose) if bit]
         purpose_clause = f"for <b>{purpose}</b> purposes." if has_purpose else "for whatever legal or medical/financial assistance purposes it may serve."
-        active_user = None
-        try:
-            _u = current_user()
-            if _u and str(_u.get("role") or "").strip().lower() != "resident":
-                active_user = _u
-        except RuntimeError:
-            active_user = None
-        attested_raw = clean_first(
-            active_user.get("full_name") if active_user else "",
-            document.get("verified_by"),
-            document.get("processor"),
-            active_user.get("email") if active_user else "",
-            "Barangay Official on Duty",
-        )
-        attested_name = xml_escape(attested_raw)
-        attested_title = xml_escape(
-            clean_first(
-                active_user.get("position") if active_user else "",
-                "Barangay Official on Duty",
-            )
-        )
+        attested_raw = _resolve_official_on_duty(document, brgy_cfg)
+        attested_name = xml_escape(attested_raw) if attested_raw else ""
+        attested_title = "Barangay Official on Duty"
         story = [
             _cert_title("Certificate of Indigency"),
             Spacer(1, 24),
