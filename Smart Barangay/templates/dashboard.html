@@ -2895,6 +2895,26 @@
         };
         window.showToast = showToast;
 
+        const setButtonLoading = (btn, isLoading, loadingText = 'Sending...') => {
+            if (!btn) return;
+            if (isLoading) {
+                if (!btn.dataset.origHtml) {
+                    btn.dataset.origHtml = btn.innerHTML;
+                }
+                btn.disabled = true;
+                btn.classList.add('sb-btn-loading');
+                btn.innerHTML = `<span class="sb-btn-spinner" aria-hidden="true"></span><span>${escapeHtml(loadingText)}</span>`;
+            } else {
+                btn.classList.remove('sb-btn-loading');
+                btn.disabled = false;
+                if (btn.dataset.origHtml) {
+                    btn.innerHTML = btn.dataset.origHtml;
+                    delete btn.dataset.origHtml;
+                }
+                if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+            }
+        };
+
         // Global Yes / No Confirmation Modal (replaces native confirm() and guards edit/archive/logout/delete actions)
         const sbConfirmModal = document.querySelector('#sb-confirm-modal');
         const sbConfirmIcon = document.querySelector('#sb-confirm-icon');
@@ -4031,7 +4051,22 @@
             let suppState = 'yellow';
             let suppDetail = 'Missing Valid Government ID / Cedula or Barangay Purok Endorsement.';
             const docType = docRecord.document_type;
-            if (docRecord.supporting_doc_type) {
+            const validIdUrl = String(docRecord.valid_id_url || docRecord.valid_id || docRecord.id_url || '').trim();
+            if (docType === 'Business Clearance') {
+                if (validIdUrl) {
+                    suppState = 'green';
+                    suppDetail = `Valid ID submitted by resident${docRecord.business_name ? ` for "${docRecord.business_name}"` : ''}.`;
+                } else if (docRecord.supporting_doc_type) {
+                    suppState = 'green';
+                    suppDetail = `Supporting document submitted: ${docRecord.supporting_doc_type}.`;
+                } else {
+                    suppState = 'yellow';
+                    suppDetail = `Valid ID not yet attached${docRecord.business_name ? ` for "${docRecord.business_name}"` : ''}. Resident must submit a Valid ID.`;
+                }
+            } else if (validIdUrl) {
+                suppState = 'green';
+                suppDetail = 'Valid ID submitted by resident.';
+            } else if (docRecord.supporting_doc_type) {
                 suppState = 'green';
                 suppDetail = `Supporting document submitted: ${docRecord.supporting_doc_type}.`;
             } else if (docType === 'Certificate of Indigency') {
@@ -4048,14 +4083,6 @@
                     suppState = 'red';
                     suppDetail = 'Unregistered resident and no supporting Valid ID / indigency document attached.';
                 }
-            } else if (docType === 'Business Clearance') {
-                if (docRecord.business_name) {
-                    suppState = 'yellow';
-                    suppDetail = `DTI / Barangay Business Permit supporting documents not yet attached for "${docRecord.business_name}".`;
-                } else {
-                    suppState = 'red';
-                    suppDetail = 'Missing business registration details and supporting documents.';
-                }
             } else if (matchedResident && matchedResident.status === 'Verified') {
                 suppState = 'green';
                 suppDetail = 'Verified Barangay Resident profile & good standing on record.';
@@ -4068,7 +4095,7 @@
                 { key: 'registration', label: '1. Barangay Resident Registration', autoState: regState, detail: regDetail },
                 { key: 'address_match', label: '2. Name & Address Database Match', autoState: addrState, detail: addrDetail },
                 { key: 'completeness', label: '3. Required Information Completeness', autoState: infoState, detail: infoDetail },
-                { key: 'supporting_docs', label: '4. Supporting Documents & Eligibility', autoState: suppState, detail: suppDetail }
+                { key: 'supporting_docs', label: '4. Supporting Documents & Eligibility', autoState: suppState, detail: suppDetail, actionUrl: validIdUrl }
             ].map((item) => {
                 const isOverridden = false;
                 const passed = item.autoState === 'green' || ['Approved', 'Resolved'].includes(docRecord.status);
@@ -4379,6 +4406,42 @@
             return getEffectiveDocStatus(record) === filter;
         };
 
+        const matchesDocumentSearch = (record, rawQuery) => {
+            const q = String(rawQuery || '').trim().toLowerCase();
+            if (!q) return true;
+            const haystack = [
+                record.resident_name,
+                record.document_type,
+                record.request_id,
+                record.tx_ref,
+                record.business_name,
+                record.business_address,
+                record.business_nature,
+                record.purpose,
+                record.status,
+                getEffectiveDocStatus(record),
+                record.processor,
+                record.date_requested,
+                record.resident_email,
+                record.applicant_address
+            ].filter(Boolean).join(' ').toLowerCase();
+            return haystack.includes(q);
+        };
+
+        const renderFilteredDocuments = () => {
+            const records = pageData.Documents || [];
+            const activeFilter = document.querySelector('.filter-tabs[data-filter-target="documents"] button.current')?.dataset?.filter || 'all';
+            const searchQuery = document.querySelector('input[data-search="documents"]')?.value || '';
+            const visibleDocs = records.filter((record) => matchesDocumentFilter(record, activeFilter) && matchesDocumentSearch(record, searchQuery));
+            const listEl = document.querySelector('#documents-list');
+            if (listEl) {
+                listEl.innerHTML = visibleDocs.length
+                    ? visibleDocs.map(renderDocumentRecord).join('')
+                    : `<div class="empty-state">${searchQuery.trim() ? `No document requests match "${escapeHtml(searchQuery.trim())}".` : 'No matching document requests.'}</div>`;
+            }
+            lucide.createIcons();
+        };
+
         const renderPageData = (section) => {
             const records = pageData[section] || [];
             if (section === 'Documents') {
@@ -4387,10 +4450,7 @@
                     const el = document.querySelector(`#documents-${key}`);
                     if (el) el.textContent = count(key === 'total' ? 'all' : key[0].toUpperCase() + key.slice(1));
                 });
-                const activeFilter = document.querySelector('.filter-tabs[data-filter-target="documents"] button.current')?.dataset?.filter || 'all';
-                const visibleDocs = records.filter((record) => matchesDocumentFilter(record, activeFilter));
-                document.querySelector('#documents-list').innerHTML = visibleDocs.length ? visibleDocs.map(renderDocumentRecord).join('') : '<div class="empty-state">No matching document requests.</div>';
-                lucide.createIcons();
+                renderFilteredDocuments();
             }
             if (section === 'Concerns') {
                 updateSidebarConcernsCount(records.filter((r) => !isConcernReviewed(r)).length);
@@ -4404,19 +4464,25 @@
         document.querySelectorAll('.filter-tabs[data-filter-target]').forEach((tabs) => tabs.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => {
             tabs.querySelectorAll('button').forEach((tab) => tab.classList.remove('current')); button.classList.add('current');
             const section = tabs.dataset.filterTarget === 'documents' ? 'Documents' : 'Concerns';
-            const records = pageData[section] || []; const filter = button.dataset.filter;
             if (section === 'Documents') {
-                document.querySelector('#documents-list').innerHTML = records.filter((record) => matchesDocumentFilter(record, filter)).map(renderDocumentRecord).join('') || '<div class="empty-state">No matching document requests.</div>';
-                lucide.createIcons();
+                renderFilteredDocuments();
             }
             if (section === 'Concerns') {
                 renderFilteredConcerns();
             }
         })));
-        document.querySelectorAll('input[data-search="documents"]').forEach((input) => input.addEventListener('input', () => {
-            const query = input.value.toLowerCase();
-            document.querySelector('#documents-list').querySelectorAll('.record-row').forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(query); });
-        }));
+        document.querySelectorAll('input[data-search="documents"]').forEach((input) => {
+            input.addEventListener('input', () => {
+                renderFilteredDocuments();
+            });
+            input.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && input.value) {
+                    event.stopPropagation();
+                    input.value = '';
+                    renderFilteredDocuments();
+                }
+            });
+        });
         const workflowModal = document.querySelector('#workflow-modal');
         const workflowForm = document.querySelector('#workflow-form');
         const documentTypeSelect = workflowForm.querySelector('[name="document_type"]');
@@ -4709,6 +4775,7 @@
                 let currentOverrides = Array.isArray(docRecord.manual_checks) ? [...docRecord.manual_checks] : [];
                 let docReleasedFlag = isAlreadyApproved;
                 let step1AllPassed = isAlreadyApproved;
+                let docActionInFlight = false;
                 const step1Panel = document.querySelector('#doc-step1-panel');
                 const step2Panel = document.querySelector('#doc-step2-payment-panel');
                 const step3Panel = document.querySelector('#doc-step3-released-panel');
@@ -4795,10 +4862,11 @@
                         step3EmailBtn.disabled = expiredNow || !resEmail;
                         step3EmailBtn.style.opacity = (!expiredNow && resEmail) ? '1' : '0.45';
                         step3EmailBtn.onclick = async () => {
+                            if (docActionInFlight) return;
                             if (expiredNow) return showToast('This document has expired. The resident must submit a new request.');
                             if (!resEmail) return showToast('No resident email on record.');
-                            step3EmailBtn.disabled = true;
-                            if (btnSpan) btnSpan.textContent = 'Sending PDF...';
+                            docActionInFlight = true;
+                            setButtonLoading(step3EmailBtn, true, 'Sending PDF...');
                             try {
                                 const resp = await fetch(`/api/documents/${encodeURIComponent(button.dataset.id)}/send-document-email`, {
                                     method: 'POST',
@@ -4809,11 +4877,12 @@
                                 if (!resp.ok) throw new Error(res.error || 'Failed to send PDF email');
                                 delete pageData.Documents;
                                 await loadPageData('Documents');
-                                showToast(`Official PDF sent to ${resEmail}`);
+                                showToast(res.deduplicated ? `Official PDF was already sent to ${resEmail}` : `Official PDF sent to ${resEmail}`);
                             } catch (err) {
                                 showToast(err.message || 'Could not send official PDF email');
                             } finally {
-                                step3EmailBtn.disabled = false;
+                                docActionInFlight = false;
+                                setButtonLoading(step3EmailBtn, false);
                                 renderStep3ReleasedState();
                             }
                         };
@@ -5032,6 +5101,7 @@
                                     <div style="min-width: 0;">
                                         <strong>${escapeHtml(shortTitles[item.key] || item.label)}</strong>
                                         <small>${escapeHtml(item.detail)}</small>
+                                        ${item.actionUrl ? `<div style="margin-top: 4px;"><a href="${escapeHtml(item.actionUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#1D4ED8;text-decoration:none;">View Uploaded Valid ID ↗</a></div>` : ''}
                                     </div>
                                 </div>
                                 <span class="doc-v2-row-pill ${effectiveState}">${escapeHtml(pillLabel)}</span>
@@ -5186,18 +5256,16 @@
                 renderStep2PaymentState();
 
                 const triggerSendPaymentInstructions = async (autoTriggered = false) => {
+                    if (docActionInFlight) return;
                     const enteredFee = feeInput && feeInput.value.trim() !== '' ? Number(feeInput.value.trim()) : Number(initialFee || 50);
                     const targetEmail = emailInput && emailInput.value.trim() !== '' ? emailInput.value.trim() : defaultEmail;
                     if (!targetEmail) {
                         showToast('No resident email address on record for this request.');
                         return;
                     }
+                    docActionInFlight = true;
+                    setButtonLoading(sendEmailBtn, true, 'Sending Email...');
                     try {
-                        if (sendEmailBtn) {
-                            sendEmailBtn.disabled = true;
-                            const labelSpan = sendEmailBtn.querySelector('span');
-                            if (labelSpan) labelSpan.textContent = 'Sending...';
-                        }
                         const resp = await fetch(`/api/documents/${encodeURIComponent(button.dataset.id)}/send-payment-instructions`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
@@ -5214,31 +5282,45 @@
                         renderStep2PaymentState();
                         delete pageData.Documents;
                         await loadPageData('Documents');
-                        showToast(autoTriggered
-                            ? `Checklist verified! Payment instructions (${docRecord.tx_ref}) sent to ${targetEmail}`
-                            : `Gmail payment instructions (${docRecord.tx_ref}) sent to ${targetEmail}`);
+                        if (res.deduplicated) {
+                            showToast(`Payment instructions were already sent to ${targetEmail}`);
+                        } else {
+                            showToast(autoTriggered
+                                ? `Checklist verified! Payment instructions (${docRecord.tx_ref}) sent to ${targetEmail}`
+                                : `Gmail payment instructions (${docRecord.tx_ref}) sent to ${targetEmail}`);
+                        }
                     } catch (err) {
                         showToast(err.message || 'Could not send payment instructions');
                     } finally {
-                        if (sendEmailBtn) sendEmailBtn.disabled = false;
+                        docActionInFlight = false;
+                        setButtonLoading(sendEmailBtn, false);
                         renderStep2PaymentState();
                     }
                 };
 
                 proceedBtn.onclick = async () => {
+                    if (docActionInFlight) return;
                     if (!step1AllPassed && !docReleasedFlag) {
                         showToast('Cannot proceed until the resident completes all missing requirements.');
+                        return;
+                    }
+                    if (!isFreeDoc && !docRecord.tx_ref) {
+                        setButtonLoading(proceedBtn, true, 'Sending Payment Email...');
+                        try {
+                            if (feeInput) feeInput.value = initialFee;
+                            setDocWizardStep(2);
+                            await triggerSendPaymentInstructions(true);
+                        } finally {
+                            setButtonLoading(proceedBtn, false);
+                            proceedBtn.disabled = !step1AllPassed;
+                        }
                         return;
                     }
                     setDocWizardStep(2);
                     if (feeInput) {
                         feeInput.value = initialFee;
                     }
-                    if (!isFreeDoc && !docRecord.tx_ref) {
-                        await triggerSendPaymentInstructions(true);
-                    } else {
-                        renderStep2PaymentState();
-                    }
+                    renderStep2PaymentState();
                 };
 
                 if (sendEmailBtn) {
@@ -5388,6 +5470,7 @@
 
                 if (rejectReceiptBtn) {
                     rejectReceiptBtn.onclick = async () => {
+                        if (docActionInFlight) return;
                         const hasReceipt = Boolean(docRecord.receipt_submitted_at || docRecord.receipt_file_url || docRecord.receipt_ref_no);
                         if (!hasReceipt) return;
                         const confirmed = await showConfirmModal({
@@ -5398,19 +5481,29 @@
                             tone: 'danger',
                             icon: 'x-circle'
                         });
-                        if (!confirmed) return;
-                        const remarksVal = remarksInput ? remarksInput.value.trim() : '';
-                        updateDocumentStatusQuick(button.dataset.id, 'Pending', undefined, {
-                            payment_status: 'Rejected',
-                            resident_email: emailInput ? emailInput.value.trim() : defaultEmail,
-                            action_performed: 'Rejected Payment Receipt — Requested Valid Proof',
-                            verification_remarks: remarksVal || 'Submitted payment receipt could not be verified. Please check the reference number and amount and re-upload a clear proof of payment.',
-                            manual_checks: currentOverrides
-                        });
+                        if (!confirmed || docActionInFlight) return;
+                        docActionInFlight = true;
+                        setButtonLoading(rejectReceiptBtn, true, 'Rejecting...');
+                        if (approveBtn) approveBtn.disabled = true;
+                        try {
+                            const remarksVal = remarksInput ? remarksInput.value.trim() : '';
+                            await updateDocumentStatusQuick(button.dataset.id, 'Pending', undefined, {
+                                payment_status: 'Rejected',
+                                resident_email: emailInput ? emailInput.value.trim() : defaultEmail,
+                                action_performed: 'Rejected Payment Receipt — Requested Valid Proof',
+                                verification_remarks: remarksVal || 'Submitted payment receipt could not be verified. Please check the reference number and amount and re-upload a clear proof of payment.',
+                                manual_checks: currentOverrides
+                            });
+                        } finally {
+                            docActionInFlight = false;
+                            setButtonLoading(rejectReceiptBtn, false);
+                            syncStep2ActionButtons();
+                        }
                     };
                 }
 
                 approveBtn.onclick = async () => {
+                    if (docActionInFlight) return;
                     const hasReceipt = Boolean(docRecord.receipt_submitted_at || docRecord.receipt_file_url || docRecord.receipt_ref_no);
                     if (!isFreeDoc && !hasReceipt && !isAlreadyApproved && !docReleasedFlag) {
                         showToast('Waiting for resident to upload payment receipt first.');
@@ -5430,30 +5523,44 @@
                         tone: 'primary',
                         icon: 'check-circle-2'
                     });
-                    if (!confirmed) return;
-                    const remarksVal = remarksInput ? remarksInput.value.trim() : '';
-                    const chosenAttestedBy = isIndigencyDoc && step2DutySelect ? String(step2DutySelect.value || '').trim() : '';
-                    approveBtn.disabled = true;
-                    const approvalPayload = {
-                        verification_status: 'Verified',
-                        payment_status: 'Verified',
-                        resident_email: emailInput ? emailInput.value.trim() : defaultEmail,
-                        checklist_summary: '4/4 Verified',
-                        action_performed: 'Payment Verified & Document Released to Resident (Gmail Confirmation Sent)',
-                        verification_remarks: remarksVal || null,
-                        manual_checks: currentOverrides
-                    };
-                    if (isIndigencyDoc && chosenAttestedBy) {
-                        approvalPayload.attested_by = chosenAttestedBy;
-                    }
-                    const updated = await updateDocumentStatusQuick(button.dataset.id, 'Approved', enteredFee, approvalPayload, { keepModalOpen: true });
-                    if (updated) {
-                        Object.assign(docRecord, updated, { status: 'Approved', amount_paid: Number(enteredFee), payment_status: 'Verified' });
-                        docReleasedFlag = true;
-                        syncStep2ActionButtons();
-                        setDocWizardStep(3);
-                    } else {
-                        syncStep2ActionButtons();
+                    if (!confirmed || docActionInFlight || docReleasedFlag) return;
+                    docActionInFlight = true;
+                    setButtonLoading(approveBtn, true, 'Approving & Sending...');
+                    if (rejectReceiptBtn) rejectReceiptBtn.disabled = true;
+                    if (sendEmailBtn) sendEmailBtn.disabled = true;
+                    try {
+                        const remarksVal = remarksInput ? remarksInput.value.trim() : '';
+                        const chosenAttestedBy = isIndigencyDoc && step2DutySelect ? String(step2DutySelect.value || '').trim() : '';
+                        const approvalPayload = {
+                            verification_status: 'Verified',
+                            payment_status: 'Verified',
+                            resident_email: emailInput ? emailInput.value.trim() : defaultEmail,
+                            checklist_summary: '4/4 Verified',
+                            action_performed: 'Payment Verified & Document Released to Resident (Gmail Confirmation Sent)',
+                            verification_remarks: remarksVal || null,
+                            manual_checks: currentOverrides
+                        };
+                        if (isIndigencyDoc && chosenAttestedBy) {
+                            approvalPayload.attested_by = chosenAttestedBy;
+                        }
+                        const updated = await updateDocumentStatusQuick(button.dataset.id, 'Approved', enteredFee, approvalPayload, { keepModalOpen: true });
+                        if (updated) {
+                            Object.assign(docRecord, updated, { status: 'Approved', amount_paid: Number(enteredFee), payment_status: 'Verified' });
+                            docReleasedFlag = true;
+                            setButtonLoading(approveBtn, false);
+                            syncStep2ActionButtons();
+                            setDocWizardStep(3);
+                        } else {
+                            setButtonLoading(approveBtn, false);
+                            syncStep2ActionButtons();
+                        }
+                    } finally {
+                        docActionInFlight = false;
+                        if (approveBtn.classList.contains('sb-btn-loading')) {
+                            setButtonLoading(approveBtn, false);
+                            syncStep2ActionButtons();
+                        }
+                        if (sendEmailBtn) sendEmailBtn.disabled = false;
                     }
                 };
 
@@ -5466,6 +5573,7 @@
                     const reqSpan = requestInfoBtn.querySelector('span');
                     if (reqSpan) reqSpan.textContent = 'Return to Resident for Correction';
                     requestInfoBtn.onclick = async () => {
+                        if (docActionInFlight) return;
                         const confirmed = await showConfirmModal({
                             title: 'Return for Correction?',
                             message: `Do you want to return ${requesterName}'s document request for correction?`,
@@ -5474,14 +5582,16 @@
                             tone: 'warning',
                             icon: 'rotate-ccw'
                         });
-                        if (!confirmed) return;
+                        if (!confirmed || docActionInFlight) return;
+                        docActionInFlight = true;
                         const remarksVal = remarksInput ? remarksInput.value.trim() : '';
                         const evalNow = evaluateDocumentChecklist(docRecord, currentOverrides);
                         const autoSummary = evalNow.issues && evalNow.issues.length
                             ? `Please correct the following: ${evalNow.issues.map((i) => i.label).join(', ')}.`
                             : 'Please review and update your document request details.';
-                        requestInfoBtn.disabled = true;
-                        if (reqSpan) reqSpan.textContent = 'Returning...';
+                        setButtonLoading(requestInfoBtn, true, 'Returning...');
+                        if (rejectDocBtn) rejectDocBtn.disabled = true;
+                        if (proceedBtn) proceedBtn.disabled = true;
                         try {
                             await updateDocumentStatusQuick(button.dataset.id, 'Pending', undefined, {
                                 verification_status: 'Needs Info',
@@ -5491,8 +5601,10 @@
                                 manual_checks: currentOverrides
                             });
                         } finally {
-                            requestInfoBtn.disabled = false;
-                            if (reqSpan) reqSpan.textContent = 'Return to Resident for Correction';
+                            docActionInFlight = false;
+                            setButtonLoading(requestInfoBtn, false);
+                            if (rejectDocBtn) rejectDocBtn.disabled = false;
+                            if (proceedBtn) proceedBtn.disabled = !step1AllPassed;
                         }
                     };
                 }
@@ -5503,6 +5615,7 @@
                     const rejSpan = rejectDocBtn.querySelector('span');
                     if (rejSpan) rejSpan.textContent = 'Reject Request';
                     rejectDocBtn.onclick = async () => {
+                        if (docActionInFlight) return;
                         const confirmed = await showConfirmModal({
                             title: 'Reject Document Request?',
                             message: `Do you want to reject this ${docRecord.document_type || 'document'} request from ${requesterName}?`,
@@ -5511,11 +5624,13 @@
                             tone: 'danger',
                             icon: 'ban'
                         });
-                        if (!confirmed) return;
+                        if (!confirmed || docActionInFlight) return;
+                        docActionInFlight = true;
                         const remarksVal = remarksInput ? remarksInput.value.trim() : '';
                         const evalNow = evaluateDocumentChecklist(docRecord, currentOverrides);
-                        rejectDocBtn.disabled = true;
-                        if (rejSpan) rejSpan.textContent = 'Rejecting...';
+                        setButtonLoading(rejectDocBtn, true, 'Rejecting...');
+                        if (requestInfoBtn) requestInfoBtn.disabled = true;
+                        if (proceedBtn) proceedBtn.disabled = true;
                         try {
                             await updateDocumentStatusQuick(button.dataset.id, 'Rejected', undefined, {
                                 verification_status: 'Rejected',
@@ -5526,8 +5641,10 @@
                                 manual_checks: currentOverrides
                             });
                         } finally {
-                            rejectDocBtn.disabled = false;
-                            if (rejSpan) rejSpan.textContent = 'Reject Request';
+                            docActionInFlight = false;
+                            setButtonLoading(rejectDocBtn, false);
+                            if (requestInfoBtn) requestInfoBtn.disabled = false;
+                            if (proceedBtn) proceedBtn.disabled = !step1AllPassed;
                         }
                     };
                 }
@@ -6385,6 +6502,9 @@
                 icon: 'save'
             });
             if (!confirmed) return;
+            const statusSubmitBtn = formElement.querySelector('button[type="submit"]');
+            if (statusSubmitBtn?.disabled) return;
+            setButtonLoading(statusSubmitBtn, true, 'Saving & Sending...');
             try {
                 const response = await fetch(`/api/${kind === 'document' ? 'documents' : 'concerns'}/${form.get('id')}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 const result = await response.json();
@@ -6399,6 +6519,8 @@
                 await loadOfficialDashboard();
             } catch {
                 showToast('Could not reach the server API');
+            } finally {
+                setButtonLoading(statusSubmitBtn, false);
             }
         });
         document.querySelector('#alert-form').addEventListener('submit', async (event) => {

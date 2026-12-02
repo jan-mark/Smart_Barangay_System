@@ -2699,6 +2699,28 @@ textarea:focus-visible,
     background: rgba(255, 255, 255, 0.14);
 }
 
+@keyframes sbBtnSpin {
+    to { transform: rotate(360deg); }
+}
+
+.sb-btn-spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: sbBtnSpin 0.65s linear infinite;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+button.sb-btn-loading {
+    opacity: 0.78 !important;
+    cursor: wait !important;
+    pointer-events: none !important;
+}
+
 .notification span {
     position: absolute;
     top: 2px;

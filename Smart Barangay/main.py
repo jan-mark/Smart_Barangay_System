@@ -5379,6 +5379,28 @@ def _evaluate_receipt_auto_checks(
     }
 
 
+import threading
+
+_DOC_EMAIL_DEDUP_LOCK = threading.Lock()
+_DOC_EMAIL_DEDUP_TS: dict[tuple[int, str], float] = {}
+
+
+def _claim_doc_email_slot(document_id: int, action: str, ttl_seconds: float = 15.0) -> bool:
+    """Prevent duplicate emails to a resident if Confirm/Send is clicked twice concurrently."""
+    now = time.time()
+    key = (int(document_id), str(action))
+    with _DOC_EMAIL_DEDUP_LOCK:
+        prev = _DOC_EMAIL_DEDUP_TS.get(key)
+        if prev is not None and (now - prev) < ttl_seconds:
+            return False
+        _DOC_EMAIL_DEDUP_TS[key] = now
+        if len(_DOC_EMAIL_DEDUP_TS) > 500:
+            cutoff = now - 120.0
+            for k in [k for k, v in _DOC_EMAIL_DEDUP_TS.items() if v < cutoff]:
+                _DOC_EMAIL_DEDUP_TS.pop(k, None)
+        return True
+
+
 @app.post("/api/documents/<int:document_id>/send-payment-instructions")
 @module_required("Documents")
 def send_document_payment_instructions(document_id: int):
@@ -5387,6 +5409,8 @@ def send_document_payment_instructions(document_id: int):
         doc = supabase_repository.get_row("documents", document_id)
         if not doc:
             return jsonify({"error": "Document request not found"}), 404
+        if not _claim_doc_email_slot(document_id, "payment_instructions", ttl_seconds=15.0):
+            return jsonify({"data": doc, "deduplicated": True, "message": "Payment instructions were already sent."})
         official_name = current_user().get("full_name", current_user()["email"])
         doc_type = doc.get("document_type", "Barangay Certificate")
         doc_policy = get_document_policy(doc_type)
@@ -5578,7 +5602,10 @@ def update_document(document_id):
     updates.setdefault("resident_email", to_email)
 
     resident_name = str(doc.get("resident_name") or "Resident").strip()
+    already_approved = str(doc.get("status") or "").strip() in {"Approved", "Resolved"}
     if status == "Approved" or payload.get("payment_status") == "Verified":
+        if already_approved or not _claim_doc_email_slot(document_id, "approve_release", ttl_seconds=30.0):
+            return jsonify({"data": doc, "deduplicated": True})
         doc_type = str(doc.get("document_type") or "Barangay Certificate")
         doc_policy = get_document_policy(doc_type)
         paid_float = float(doc_policy["fee"])
@@ -6399,6 +6426,8 @@ def send_released_document_email(document_id: int):
                 "expired": True,
                 "expires_at": doc.get("expires_at"),
             }), 410
+        if not _claim_doc_email_slot(document_id, "send_pdf", ttl_seconds=15.0):
+            return jsonify({"data": doc, "deduplicated": True, "message": "Official PDF was already sent."})
 
         official_name = current_user().get("full_name", current_user()["email"])
         resident_name = str(doc.get("resident_name") or "Resident").strip()
