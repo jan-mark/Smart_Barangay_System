@@ -2913,7 +2913,9 @@
             const avatarEls = [document.querySelector('#profile-page-avatar'), document.querySelector('.profile .avatar'), document.querySelector('#profile-preview')].filter(Boolean);
             avatarEls.forEach((el) => {
                 if (u.avatar_url) {
-                    el.style.backgroundImage = `url(${u.avatar_url})`;
+                    el.style.backgroundImage = `url("${u.avatar_url}")`;
+                    el.style.backgroundSize = 'cover';
+                    el.style.backgroundPosition = 'center';
                     el.textContent = '';
                 } else {
                     el.style.backgroundImage = '';
@@ -10012,34 +10014,79 @@
             if (!confirmed) return;
             profileModal.hidden = false;
         });
-        document.querySelector('#profile-page-photo-input')?.addEventListener('change', (event) => {
-            const file = event.target.files[0];
-            if (!file) return;
+        const readAndCompressAvatarFile = (file) => new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.addEventListener('load', async () => {
-                const avatarUrl = reader.result;
-                const fullName = (currentUserData && currentUserData.full_name) || document.querySelector('#profile-form [name="full_name"]').value || 'Administrator';
-                try {
-                    const response = await fetch('/api/profile', {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ full_name: fullName, avatar_url: avatarUrl })
-                    });
-                    const result = await response.json();
-                    if (!response.ok) return showToast(result.error || 'Could not update profile photo');
-                    if (!currentUserData) currentUserData = {};
-                    currentUserData.avatar_url = avatarUrl;
-                    renderAdminProfileView();
-                    showToast('Profile photo updated');
-                } catch {
-                    showToast('Could not reach the server API');
-                }
-            });
+            reader.onerror = () => reject(new Error('Could not read selected image'));
+            reader.onload = () => {
+                const rawDataUrl = reader.result;
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const maxSide = 360;
+                        let w = img.width || maxSide;
+                        let h = img.height || maxSide;
+                        if (w > maxSide || h > maxSide) {
+                            const ratio = Math.min(maxSide / w, maxSide / h);
+                            w = Math.max(1, Math.round(w * ratio));
+                            h = Math.max(1, Math.round(h * ratio));
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const compressed = canvas.toDataURL('image/jpeg', 0.85);
+                        resolve(compressed && compressed.length < String(rawDataUrl).length ? compressed : rawDataUrl);
+                    } catch {
+                        resolve(rawDataUrl);
+                    }
+                };
+                img.onerror = () => resolve(rawDataUrl);
+                img.src = rawDataUrl;
+            };
             reader.readAsDataURL(file);
+        });
+        document.querySelector('#profile-page-photo-input')?.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            try {
+                const avatarUrl = await readAndCompressAvatarFile(file);
+                const fullName = (currentUserData && currentUserData.full_name) || document.querySelector('#profile-form [name="full_name"]').value || 'Administrator';
+                const response = await fetch('/api/profile', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ full_name: fullName, avatar_url: avatarUrl })
+                });
+                const result = await response.json();
+                if (!response.ok) return showToast(result.error || 'Could not update profile photo');
+                if (!currentUserData) currentUserData = {};
+                currentUserData.avatar_url = (result.data && result.data.avatar_url) || avatarUrl;
+                renderAdminProfileView();
+                showToast('Profile photo updated');
+            } catch {
+                showToast('Could not reach the server API');
+            }
         });
         document.querySelector('.profile-close').addEventListener('click', () => { profileModal.hidden = true; });
         document.querySelector('.password-close').addEventListener('click', () => { passwordModal.hidden = true; });
-        document.querySelector('#profile-photo').addEventListener('change', (event) => { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.addEventListener('load', () => { document.querySelector('#profile-preview').style.backgroundImage = `url(${reader.result})`; document.querySelector('#profile-preview').textContent = ''; document.querySelector('#profile-form').dataset.avatarUrl = reader.result; }); reader.readAsDataURL(file); });
+        document.querySelector('#profile-photo').addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            try {
+                const avatarUrl = await readAndCompressAvatarFile(file);
+                const prev = document.querySelector('#profile-preview');
+                if (prev) {
+                    prev.style.backgroundImage = `url("${avatarUrl}")`;
+                    prev.style.backgroundSize = 'cover';
+                    prev.style.backgroundPosition = 'center';
+                    prev.textContent = '';
+                }
+                document.querySelector('#profile-form').dataset.avatarUrl = avatarUrl;
+            } catch {
+                showToast('Could not read selected image');
+            }
+        });
         document.querySelector('#profile-form').addEventListener('submit', async (event) => {
             event.preventDefault();
             const formEl = event.currentTarget;

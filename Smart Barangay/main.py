@@ -1593,9 +1593,25 @@ def me():
     user = current_user()
     if not user:
         return jsonify({"user": None}), 401
-    allowed_modules, matched_role = resolve_user_rbac(user, force_refresh=True)
+    user_payload = dict(user)
+    try:
+        fresh = supabase_repository.get_profile_by_id(str(user.get("id") or ""))
+        if isinstance(fresh, dict):
+            for field in ("full_name", "department", "position", "phone", "avatar_url"):
+                if field in fresh and fresh.get(field) is not None:
+                    user_payload[field] = fresh[field]
+            if fresh.get("email"):
+                user_payload["email"] = str(fresh["email"]).strip().lower()
+            # Keep session cookie small (<4KB) so browsers never drop Set-Cookie
+            compact = _compact_session_user(user_payload)
+            if compact != session.get("user"):
+                session["user"] = compact
+                session.modified = True
+    except Exception:
+        pass
+    allowed_modules, matched_role = resolve_user_rbac(user_payload, force_refresh=True)
     resp = make_response(jsonify({
-        "user": user,
+        "user": user_payload,
         "access": sorted(allowed_modules),
         "matched_role": matched_role,
     }))
@@ -1646,13 +1662,22 @@ def update_profile():
     for field in ("phone", "position", "avatar_url"):
         if field in payload:
             updates[field] = str(payload[field] or "").strip() or None
-    if updates.get("avatar_url") and len(updates["avatar_url"]) > 800_000:
-        return jsonify({"error": "Profile photo is too large"}), 400
+    if updates.get("avatar_url"):
+        raw_av = str(updates["avatar_url"])
+        if len(raw_av) > 1_200_000:
+            return jsonify({"error": "Profile photo is too large. Please choose a smaller image."}), 400
+        if not (raw_av.startswith("data:image/") or raw_av.startswith("https://") or raw_av.startswith("http://")):
+            return jsonify({"error": "Invalid profile photo format"}), 400
     try:
-        profile = supabase_repository.update_profile(current_user()["id"], updates)
-        session["user"].update({key: value for key, value in updates.items() if key != "avatar_url" or value})
-        if "avatar_url" in updates:
-            session["user"]["avatar_url"] = updates["avatar_url"]
+        cur_u = current_user()
+        profile = supabase_repository.update_profile(cur_u["id"], updates)
+        merged_session = dict(cur_u)
+        for key in ("full_name", "phone", "position", "avatar_url"):
+            if key in updates and (key != "avatar_url" or updates[key]):
+                merged_session[key] = updates[key]
+        # Never store large base64 data URLs inside the 4KB Flask session cookie
+        session["user"] = _compact_session_user(merged_session)
+        session.modified = True
         eff_pos = str(updates.get("position") or session["user"].get("position") or "").strip().lower()
         if full_name and any(k in eff_pos for k in ("punong barangay", "barangay captain", "brgy. captain", "brgy captain")):
             try:

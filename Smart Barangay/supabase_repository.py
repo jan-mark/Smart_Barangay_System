@@ -1287,6 +1287,40 @@ class SupabaseRepository:
             self.offline_store.cache_official_credentials(clean_email, password, stored)
             return stored
 
+    def get_profile_by_id(self, user_id: str) -> dict[str, Any] | None:
+        """Fetch latest profile fields (including avatar_url) from Supabase profiles by user ID."""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return None
+        try:
+            client = self._require_server()
+            fields = "id,email,full_name,department,position,phone,role,avatar_url"
+            try:
+                resp = (
+                    client.table("profiles")
+                    .select(fields)
+                    .eq("id", uid)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception as err:
+                if "column" not in str(err).lower():
+                    raise
+                resp = (
+                    client.table("profiles")
+                    .select("id,email,full_name,department,position,phone,role")
+                    .eq("id", uid)
+                    .limit(1)
+                    .execute()
+                )
+            self._mark_online()
+            if resp.data:
+                return dict(resp.data[0])
+        except Exception as err:
+            if self._is_network_error(err):
+                self._mark_offline(str(err))
+        return None
+
     def update_profile(
         self,
         user_id: str,
