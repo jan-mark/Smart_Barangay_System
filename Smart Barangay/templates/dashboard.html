@@ -436,8 +436,31 @@
                                 </div>
 
                                 <div class="fs-field">
-                                    <label for="fs-full-name">Resident Full Name *</label>
-                                    <input type="text" id="fs-full-name" name="full_name" placeholder="e.g., Juan Dela Cruz" required>
+                                    <label for="fs-first-name">First Name *</label>
+                                    <input type="text" id="fs-first-name" name="first_name" placeholder="e.g., Juan" required>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-middle-initial">Middle Initial (Optional)</label>
+                                    <input type="text" id="fs-middle-initial" name="middle_initial" maxlength="10" placeholder="e.g., M.">
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-last-name">Last Name *</label>
+                                    <input type="text" id="fs-last-name" name="last_name" placeholder="e.g., Dela Cruz" required>
+                                </div>
+
+                                <div class="fs-field">
+                                    <label for="fs-suffix">Suffix (Optional)</label>
+                                    <select id="fs-suffix" name="suffix">
+                                        <option value="">None</option>
+                                        <option value="Jr.">Jr.</option>
+                                        <option value="Sr.">Sr.</option>
+                                        <option value="II">II</option>
+                                        <option value="III">III</option>
+                                        <option value="IV">IV</option>
+                                        <option value="V">V</option>
+                                    </select>
                                 </div>
 
                                 <div class="fs-field">
@@ -1739,9 +1762,30 @@
                 <button type="button" class="modal-close resident-modal-close" aria-label="Close dialog"><i data-lucide="x"></i></button>
             </div>
             <form id="resident-form">
-                <label>Full name
-                    <input name="name" required placeholder="e.g. Maria Santos">
-                </label>
+                <div class="form-row">
+                    <label>First Name
+                        <input name="first_name" required placeholder="e.g. Maria" autocomplete="given-name">
+                    </label>
+                    <label>Middle Initial
+                        <input name="middle_initial" maxlength="10" placeholder="e.g. L. (optional)" autocomplete="additional-name">
+                    </label>
+                </div>
+                <div class="form-row">
+                    <label>Last Name
+                        <input name="last_name" required placeholder="e.g. Santos" autocomplete="family-name">
+                    </label>
+                    <label>Suffix (Optional)
+                        <select name="suffix" autocomplete="honorific-suffix">
+                            <option value="">None</option>
+                            <option value="Jr.">Jr.</option>
+                            <option value="Sr.">Sr.</option>
+                            <option value="II">II</option>
+                            <option value="III">III</option>
+                            <option value="IV">IV</option>
+                            <option value="V">V</option>
+                        </select>
+                    </label>
+                </div>
                 <label class="head-only-field">Address
                     <input name="address" id="resident-address-input" required placeholder="e.g. Purok 3, Blk 4 Lot 2, Brgy. Don Felipe Larrazabal">
                 </label>
@@ -7852,10 +7896,108 @@
             return match[0].replace(/\s+/g, ' ').replace(/^purok/i, 'Purok');
         };
 
-        const extractSurname = (fullName) => {
-            const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
-            return parts.length ? parts[parts.length - 1].toLowerCase() : '';
+        const RESIDENT_SUFFIX_MAP = {
+            jr: 'Jr.', 'jr.': 'Jr.',
+            sr: 'Sr.', 'sr.': 'Sr.',
+            ii: 'II', iii: 'III', iv: 'IV', v: 'V', vi: 'VI', vii: 'VII', viii: 'VIII'
         };
+        const COMPOUND_SURNAME_PREFIXES_2 = new Set(['de la', 'de las', 'de los']);
+        const COMPOUND_SURNAME_PREFIXES_1 = new Set([
+            'dela', 'del', 'de', 'san', 'santa', 'sta', 'sta.', 'sto', 'sto.',
+            'santo', 'la', 'las', 'los', 'van', 'von', 'mc', 'mac'
+        ]);
+
+        const normalizeMiddleInitial = (raw) => {
+            const val = String(raw || '').trim().replace(/\s+/g, ' ');
+            if (!val) return '';
+            if (/^[A-Za-z]\.?$/.test(val)) return `${val[0].toUpperCase()}.`;
+            return val;
+        };
+
+        const normalizeNameSuffix = (raw) => {
+            const val = String(raw || '').trim().replace(/\s+/g, ' ');
+            if (!val) return '';
+            const key = val.toLowerCase();
+            return RESIDENT_SUFFIX_MAP[key] || val;
+        };
+
+        const composeResidentFullName = ({ first_name = '', middle_initial = '', last_name = '', suffix = '' } = {}) => {
+            const fn = String(first_name || '').trim().replace(/\s+/g, ' ');
+            const mi = normalizeMiddleInitial(middle_initial);
+            const ln = String(last_name || '').trim().replace(/\s+/g, ' ');
+            const sfx = normalizeNameSuffix(suffix);
+            return [fn, mi, ln, sfx].filter(Boolean).join(' ');
+        };
+
+        const parseResidentNameParts = (residentOrName) => {
+            if (residentOrName && typeof residentOrName === 'object') {
+                const storedFirst = String(residentOrName.first_name || '').trim();
+                const storedLast = String(residentOrName.last_name || '').trim();
+                if (storedFirst || storedLast) {
+                    return {
+                        first_name: storedFirst,
+                        middle_initial: normalizeMiddleInitial(residentOrName.middle_initial),
+                        last_name: storedLast,
+                        suffix: normalizeNameSuffix(residentOrName.suffix)
+                    };
+                }
+            }
+            const fullName = typeof residentOrName === 'object' ? (residentOrName?.full_name || '') : (residentOrName || '');
+            const raw = String(fullName || '').trim().replace(/\s+/g, ' ');
+            if (!raw) return { first_name: '', middle_initial: '', last_name: '', suffix: '' };
+            const tokens = raw.split(' ');
+            let suffix = '';
+            if (tokens.length >= 2) {
+                const lastClean = tokens[tokens.length - 1].replace(/^,+|,+$/g, '');
+                if (RESIDENT_SUFFIX_MAP[lastClean.toLowerCase()]) {
+                    suffix = RESIDENT_SUFFIX_MAP[lastClean.toLowerCase()];
+                    tokens.pop();
+                    if (tokens.length) tokens[tokens.length - 1] = tokens[tokens.length - 1].replace(/,+$/, '');
+                }
+            }
+            if (tokens.length === 1) {
+                return { first_name: tokens[0], middle_initial: '', last_name: '', suffix };
+            }
+            let miIdx = -1;
+            for (let i = tokens.length - 2; i >= 1; i -= 1) {
+                if (/^[A-Za-z]\.?$/.test(tokens[i])) {
+                    miIdx = i;
+                    break;
+                }
+            }
+            if (miIdx !== -1) {
+                return {
+                    first_name: tokens.slice(0, miIdx).join(' '),
+                    middle_initial: normalizeMiddleInitial(tokens[miIdx]),
+                    last_name: tokens.slice(miIdx + 1).join(' '),
+                    suffix
+                };
+            }
+            let surnameStart = tokens.length - 1;
+            if (tokens.length >= 4 && COMPOUND_SURNAME_PREFIXES_2.has(`${tokens[tokens.length - 3].toLowerCase()} ${tokens[tokens.length - 2].toLowerCase()}`)) {
+                surnameStart = tokens.length - 3;
+            } else if (tokens.length >= 3 && COMPOUND_SURNAME_PREFIXES_1.has(tokens[tokens.length - 2].toLowerCase())) {
+                surnameStart = tokens.length - 2;
+            }
+            return {
+                first_name: tokens.slice(0, surnameStart).join(' '),
+                middle_initial: '',
+                last_name: tokens.slice(surnameStart).join(' '),
+                suffix
+            };
+        };
+
+        const getResidentLastName = (residentOrName) => {
+            if (!residentOrName) return '';
+            if (typeof residentOrName === 'object') {
+                const explicit = String(residentOrName.last_name || '').trim();
+                if (explicit) return explicit;
+            }
+            const parsed = parseResidentNameParts(residentOrName);
+            return (parsed.last_name || parsed.first_name || '').trim();
+        };
+
+        const extractSurname = (residentOrName) => getResidentLastName(residentOrName).toLowerCase();
 
         const recomputeFamilyKeys = () => {
             const buckets = {};
@@ -7888,8 +8030,8 @@
                         m.family_key = `${baseKey}::HEAD-${m.id}`;
                         return;
                     }
-                    const mSurname = extractSurname(m.full_name);
-                    const matchingHead = heads.find((h) => extractSurname(h.full_name) === mSurname) || heads[0];
+                    const mSurname = extractSurname(m);
+                    const matchingHead = heads.find((h) => extractSurname(h) === mSurname) || heads[0];
                     const headTag = matchingHead.family_no || `HEAD-${matchingHead.id}`;
                     m.family_key = `${baseKey}::${headTag}`;
                 });
@@ -7986,9 +8128,9 @@
             const list = Array.isArray(members) && members.length ? members : getHouseholdMembers(familyKey);
             if (!list.length) return `Household`;
             const leader = list.find((m) => m.is_head || m.household_role === 'Head') || list[0];
-            if (!leader || !leader.full_name) return `Household ${leader?.household || ''}`;
-            const parts = leader.full_name.trim().split(/\s+/);
-            const lastName = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+            if (!leader || (!leader.last_name && !leader.full_name)) return `Household ${leader?.household || ''}`;
+            const lastName = getResidentLastName(leader);
+            if (!lastName) return `Household ${leader?.household || ''}`;
             return `${lastName} Family`;
         };
 
@@ -8207,7 +8349,7 @@
                 document.querySelector('#resident-form [name="residence_type"]').value = familyResType;
                 document.querySelector('#resident-form [name="household_role"]').value = 'Son';
                 resModal.hidden = false;
-                document.querySelector('#resident-form [name="name"]').focus();
+                document.querySelector('#resident-form [name="first_name"]').focus();
             });
 
             document.querySelector('.family-modal-close').addEventListener('click', () => {
@@ -8285,7 +8427,17 @@
             setResidentModalMode(!isResidentHead);
 
             const form = document.querySelector('#resident-form');
-            form.elements.name.value = resident.full_name || '';
+            const nameParts = parseResidentNameParts(resident);
+            form.elements.first_name.value = nameParts.first_name || '';
+            form.elements.middle_initial.value = nameParts.middle_initial || '';
+            form.elements.last_name.value = nameParts.last_name || '';
+            if (form.elements.suffix) {
+                if (nameParts.suffix) {
+                    ensureSelectOption(form.elements.suffix, nameParts.suffix);
+                } else {
+                    form.elements.suffix.value = '';
+                }
+            }
             form.elements.address.value = resident.address || (leader && leader.address) || '';
             form.elements.household.value = (resident.household === 'UNASSIGNED') ? '' : (resident.household || (leader && leader.household) || '');
             const rawRole = (!resident.household_role || resident.household_role === 'Head' || resident.household_role === 'Member')
@@ -8503,7 +8655,7 @@
                 document.querySelector('#resident-form [name="residence_type"]').value = famResType;
                 document.querySelector('#resident-form [name="household_role"]').value = 'Son';
                 modal.hidden = false;
-                document.querySelector('#resident-form [name="name"]').focus();
+                document.querySelector('#resident-form [name="first_name"]').focus();
             }));
         };
 
@@ -8724,6 +8876,10 @@
                 id: r.id,
                 resident_id: r.resident_id,
                 full_name: r.full_name,
+                first_name: r.first_name || '',
+                middle_initial: r.middle_initial || '',
+                last_name: r.last_name || '',
+                suffix: r.suffix || '',
                 address: r.address,
                 household: r.household || 'UNASSIGNED',
                 family_no: r.family_no || '',
@@ -10473,7 +10629,7 @@
             form.reset();
             if (form.elements.household) form.elements.household.value = suggestNextHouseholdNo();
             modal.hidden = false;
-            document.querySelector('#resident-form input[name="name"]').focus();
+            document.querySelector('#resident-form input[name="first_name"]').focus();
         });
         document.querySelectorAll('.resident-modal-close, .resident-modal-cancel').forEach((btn) => btn.addEventListener('click', () => { modal.hidden = true; }));
         const delModalBtn = document.querySelector('#delete-resident-modal-btn');
@@ -10554,8 +10710,29 @@
                 ? Number(rawYearsLivingIn)
                 : null;
 
+            const firstName = String(formData.get('first_name') || '').trim().replace(/\s+/g, ' ');
+            const middleInitial = normalizeMiddleInitial(formData.get('middle_initial'));
+            const lastName = String(formData.get('last_name') || '').trim().replace(/\s+/g, ' ');
+            const suffix = normalizeNameSuffix(formData.get('suffix'));
+            if (!firstName || !lastName) {
+                showToast('Please enter both First Name and Last Name.');
+                if (!firstName) form.elements.first_name?.focus();
+                else form.elements.last_name?.focus();
+                return;
+            }
+            const composedFullName = composeResidentFullName({
+                first_name: firstName,
+                middle_initial: middleInitial,
+                last_name: lastName,
+                suffix: suffix
+            });
+
             const payload = {
-                full_name: formData.get('name'),
+                first_name: firstName,
+                middle_initial: middleInitial,
+                last_name: lastName,
+                suffix: suffix,
+                full_name: composedFullName,
                 address: formData.get('address'),
                 household: enteredHh,
                 family_no: familyNo,
@@ -11344,10 +11521,30 @@
                 return;
             }
             const fd = new FormData(form);
+            const fsFirstName = String(fd.get('first_name') || '').trim().replace(/\s+/g, ' ');
+            const fsMiddleInitial = normalizeMiddleInitial(fd.get('middle_initial'));
+            const fsLastName = String(fd.get('last_name') || '').trim().replace(/\s+/g, ' ');
+            const fsSuffix = normalizeNameSuffix(fd.get('suffix'));
+            if (!fsFirstName || !fsLastName) {
+                showToast('Please enter both First Name and Last Name.');
+                if (!fsFirstName) document.querySelector('#fs-first-name')?.focus();
+                else document.querySelector('#fs-last-name')?.focus();
+                return;
+            }
+            const fsFullName = composeResidentFullName({
+                first_name: fsFirstName,
+                middle_initial: fsMiddleInitial,
+                last_name: fsLastName,
+                suffix: fsSuffix
+            });
             const payload = {
                 consent_given: true,
                 campaign_id: fd.get('campaign_id') || null,
-                full_name: String(fd.get('full_name') || '').trim(),
+                first_name: fsFirstName,
+                middle_initial: fsMiddleInitial,
+                last_name: fsLastName,
+                suffix: fsSuffix,
+                full_name: fsFullName,
                 household_role: String(fd.get('household_role') || 'Head'),
                 is_head: String(fd.get('household_role') || '') === 'Head',
                 household: String(fd.get('household') || '').trim(),
@@ -11425,7 +11622,7 @@
                     purokSel.value = purok;
                 }
                 switchFieldSurveyTab('conduct');
-                document.querySelector('#fs-full-name')?.focus();
+                document.querySelector('#fs-first-name')?.focus();
                 return;
             }
             const statusBtn = event.target.closest('.fs-camp-status-btn');

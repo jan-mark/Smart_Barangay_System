@@ -241,6 +241,8 @@ class SupabaseRepository:
     def _init_local_storage(self) -> None:
         self._meta_path = self._local_path("residents_metadata.json")
         self._resident_meta: dict[str, dict[str, Any]] = self._load_resident_meta()
+        self._resident_name_parts_path = self._local_path("residents_name_parts.json")
+        self._resident_name_parts: dict[str, dict[str, Any]] = self._load_resident_name_parts()
         self._doc_meta_path = self._local_path("documents_metadata.json")
         self._doc_meta: dict[str, dict[str, Any]] = self._load_doc_meta()
         self._concern_meta_path = self._local_path("concerns_metadata.json")
@@ -672,7 +674,18 @@ class SupabaseRepository:
             )
         return enriched
 
+    _RESIDENT_NAME_COLS = (
+        "first_name",
+        "middle_initial",
+        "last_name",
+        "suffix",
+    )
+
     _RESIDENT_META_COLS = (
+        "first_name",
+        "middle_initial",
+        "last_name",
+        "suffix",
         "is_head",
         "household_role",
         "family_no",
@@ -699,6 +712,62 @@ class SupabaseRepository:
         "collected_by",
     )
 
+    def _load_resident_name_parts(self) -> dict[str, dict[str, Any]]:
+        parts: dict[str, dict[str, Any]] = {}
+        path = getattr(self, "_resident_name_parts_path", None)
+        if path and os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+                if isinstance(saved, dict):
+                    for k, v in saved.items():
+                        if isinstance(v, dict):
+                            parts[str(k)] = dict(v)
+            except Exception:
+                pass
+        return parts
+
+    def _refresh_resident_name_parts(self, force: bool = False) -> None:
+        import time
+
+        now_ts = time.time()
+        last_ts = float(getattr(self, "_resident_name_parts_cloud_ts", 0.0) or 0.0)
+        if not force and (now_ts - last_ts) < 5.0:
+            return
+        local_parts = self._load_resident_name_parts()
+        cloud_parts = self.load_cloud_json("residents_name_parts.json")
+        if isinstance(cloud_parts, dict):
+            merged: dict[str, dict[str, Any]] = {}
+            for k, v in local_parts.items():
+                if isinstance(v, dict):
+                    merged[str(k)] = dict(v)
+            for k, v in cloud_parts.items():
+                if isinstance(v, dict):
+                    merged[str(k)] = {**merged.get(str(k), {}), **v}
+            self._resident_name_parts = merged
+            try:
+                with open(self._resident_name_parts_path, "w", encoding="utf-8") as f:
+                    json.dump(self._resident_name_parts, f, indent=2, ensure_ascii=False)
+            except Exception:
+                pass
+        elif local_parts:
+            self._resident_name_parts = {**local_parts, **self._resident_name_parts}
+        self._resident_name_parts_cloud_ts = now_ts
+
+    def _save_resident_name_parts(self) -> None:
+        import time
+
+        try:
+            with open(self._resident_name_parts_path, "w", encoding="utf-8") as f:
+                json.dump(self._resident_name_parts, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+        try:
+            self.save_cloud_json("residents_name_parts.json", self._resident_name_parts)
+        except Exception:
+            pass
+        self._resident_name_parts_cloud_ts = time.time()
+
     def _load_resident_meta(self) -> dict[str, dict[str, Any]]:
         meta: dict[str, dict[str, Any]] = {}
         if os.path.exists(self._meta_path):
@@ -723,15 +792,21 @@ class SupabaseRepository:
     def _update_resident_meta(self, row_id: Any, data: dict[str, Any]) -> None:
         if row_id is None:
             return
+        key = str(row_id)
         self._resident_meta = self._load_resident_meta()
         updates = {k: data[k] for k in self._RESIDENT_META_COLS if k in data}
-        if not updates:
-            return
-        key = str(row_id)
-        current = dict(self._resident_meta.get(key, {}))
-        current.update(updates)
-        self._resident_meta[key] = current
-        self._save_resident_meta()
+        if updates:
+            current = dict(self._resident_meta.get(key, {}))
+            current.update(updates)
+            self._resident_meta[key] = current
+            self._save_resident_meta()
+        name_updates = {k: (data[k] or "") for k in self._RESIDENT_NAME_COLS if k in data}
+        if name_updates:
+            self._refresh_resident_name_parts(force=False)
+            current_np = dict(self._resident_name_parts.get(key, {}))
+            current_np.update(name_updates)
+            self._resident_name_parts[key] = current_np
+            self._save_resident_name_parts()
 
     def _apply_resident_meta(self, row: dict[str, Any]) -> dict[str, Any]:
         enriched = dict(row)
@@ -743,6 +818,11 @@ class SupabaseRepository:
                     enriched[col] = meta[col]
             elif col in meta:
                 enriched[col] = meta[col]
+        name_parts = self._resident_name_parts.get(key, {})
+        if isinstance(name_parts, dict) and name_parts:
+            for col in self._RESIDENT_NAME_COLS:
+                if col in name_parts:
+                    enriched[col] = name_parts[col]
         return enriched
 
     @staticmethod
@@ -799,6 +879,7 @@ class SupabaseRepository:
 
     def list_residents(self) -> list[dict[str, Any]]:
         self._resident_meta = self._load_resident_meta()
+        self._refresh_resident_name_parts(force=False)
         try:
             client = self._require_client()
             response = (
@@ -1440,9 +1521,13 @@ class SupabaseRepository:
         new_key = str(remote_id)
         if old_key == new_key:
             return
-        if table_name == "residents" and old_key in self._resident_meta:
-            self._resident_meta[new_key] = {**self._resident_meta.get(new_key, {}), **self._resident_meta.pop(old_key)}
-            self._save_resident_meta()
+        if table_name == "residents":
+            if old_key in self._resident_meta:
+                self._resident_meta[new_key] = {**self._resident_meta.get(new_key, {}), **self._resident_meta.pop(old_key)}
+                self._save_resident_meta()
+            if old_key in self._resident_name_parts:
+                self._resident_name_parts[new_key] = {**self._resident_name_parts.get(new_key, {}), **self._resident_name_parts.pop(old_key)}
+                self._save_resident_name_parts()
         elif table_name == "documents" and old_key in self._doc_meta:
             self._doc_meta[new_key] = {**self._doc_meta.get(new_key, {}), **self._doc_meta.pop(old_key)}
             self._save_doc_meta()
@@ -1461,7 +1546,10 @@ class SupabaseRepository:
         user_id: str | None = None,
         categories: set[str] | None = None,
     ) -> list[dict[str, Any]]:
-        if table_name == "documents":
+        if table_name == "residents":
+            self._resident_meta = self._load_resident_meta()
+            self._refresh_resident_name_parts(force=False)
+        elif table_name == "documents":
             self._doc_meta = self._load_doc_meta()
         elif table_name == "concerns":
             self._refresh_concern_meta()
@@ -1514,7 +1602,10 @@ class SupabaseRepository:
         table_name: str,
         row_id: int
     ) -> dict[str, Any] | None:
-        if table_name == "documents":
+        if table_name == "residents":
+            self._resident_meta = self._load_resident_meta()
+            self._refresh_resident_name_parts(force=False)
+        elif table_name == "documents":
             self._doc_meta = self._load_doc_meta()
         elif table_name == "concerns":
             self._refresh_concern_meta()
@@ -1540,6 +1631,22 @@ class SupabaseRepository:
             cached = self.offline_store.get_cached_row(table_name, row_id)
             return self._apply_table_meta(table_name, cached) if cached else None
 
+    def _strip_missing_optional_cols(
+        self,
+        payload: dict[str, Any],
+        err_text: str,
+        optional_cols: set[str],
+    ) -> dict[str, Any] | None:
+        matched = {col for col in optional_cols if col in err_text and col in payload}
+        if not matched:
+            return None
+        if matched & set(self._RESIDENT_NAME_COLS):
+            matched |= (set(self._RESIDENT_NAME_COLS) & set(payload.keys()))
+        reduced = {k: v for k, v in payload.items() if k not in matched}
+        if len(reduced) < len(payload):
+            return reduced
+        return None
+
     def _supabase_insert_only(self, table_name: str, data: dict[str, Any]) -> dict[str, Any]:
         client = self._require_server()
         payload = {k: v for k, v in data.items() if not str(k).startswith("_")}
@@ -1552,8 +1659,23 @@ class SupabaseRepository:
                 "is_pinned",
             }
             if any(col in err_text for col in optional_cols):
-                clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
-                response = client.table(table_name).insert(clean_data).execute()
+                attempt_payload = dict(payload)
+                response = None
+                for _ in range(4):
+                    reduced = self._strip_missing_optional_cols(attempt_payload, err_text, optional_cols)
+                    if reduced is None:
+                        break
+                    attempt_payload = reduced
+                    try:
+                        response = client.table(table_name).insert(attempt_payload).execute()
+                        break
+                    except Exception as retry_err:
+                        err_text = str(retry_err)
+                        if not any(col in err_text for col in optional_cols):
+                            raise retry_err
+                if response is None:
+                    clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
+                    response = client.table(table_name).insert(clean_data).execute()
             else:
                 raise insert_err
         if not response.data:
@@ -1689,21 +1811,49 @@ class SupabaseRepository:
                 else:
                     response = client.table(table_name).select("*").eq("id", row_id).execute()
             elif any(col in err_text for col in optional_cols):
-                clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
-                if clean_data:
-                    response = (
-                        client.table(table_name)
-                        .update(clean_data)
-                        .eq("id", row_id)
-                        .execute()
-                    )
-                else:
-                    response = (
-                        client.table(table_name)
-                        .select("*")
-                        .eq("id", row_id)
-                        .execute()
-                    )
+                attempt_payload = dict(payload)
+                response = None
+                for _ in range(4):
+                    reduced = self._strip_missing_optional_cols(attempt_payload, err_text, optional_cols)
+                    if reduced is None:
+                        break
+                    attempt_payload = reduced
+                    if not attempt_payload:
+                        response = (
+                            client.table(table_name)
+                            .select("*")
+                            .eq("id", row_id)
+                            .execute()
+                        )
+                        break
+                    try:
+                        response = (
+                            client.table(table_name)
+                            .update(attempt_payload)
+                            .eq("id", row_id)
+                            .execute()
+                        )
+                        break
+                    except Exception as retry_err:
+                        err_text = str(retry_err)
+                        if not any(col in err_text for col in optional_cols):
+                            raise retry_err
+                if response is None:
+                    clean_data = {k: v for k, v in payload.items() if k not in optional_cols}
+                    if clean_data:
+                        response = (
+                            client.table(table_name)
+                            .update(clean_data)
+                            .eq("id", row_id)
+                            .execute()
+                        )
+                    else:
+                        response = (
+                            client.table(table_name)
+                            .select("*")
+                            .eq("id", row_id)
+                            .execute()
+                        )
             else:
                 raise update_err
         if not response.data:
@@ -1765,6 +1915,10 @@ class SupabaseRepository:
             if key in self._resident_meta:
                 del self._resident_meta[key]
                 self._save_resident_meta()
+            self._refresh_resident_name_parts(force=False)
+            if key in self._resident_name_parts:
+                del self._resident_name_parts[key]
+                self._save_resident_name_parts()
         elif table_name == "documents":
             key = str(row_id)
             if key in self._doc_meta:

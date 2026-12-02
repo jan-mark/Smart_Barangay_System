@@ -3849,35 +3849,156 @@ def weather_ai_assistant():
     )
 
 
+_RESIDENT_SUFFIX_MAP = {
+    "jr": "Jr.",
+    "jr.": "Jr.",
+    "sr": "Sr.",
+    "sr.": "Sr.",
+    "ii": "II",
+    "iii": "III",
+    "iv": "IV",
+    "v": "V",
+    "vi": "VI",
+    "vii": "VII",
+    "viii": "VIII",
+}
+
+_COMPOUND_SURNAME_PREFIXES_2 = {("de", "la"), ("de", "las"), ("de", "los")}
+_COMPOUND_SURNAME_PREFIXES_1 = {
+    "dela",
+    "del",
+    "de",
+    "san",
+    "santa",
+    "sta",
+    "sta.",
+    "sto",
+    "sto.",
+    "santo",
+    "la",
+    "las",
+    "los",
+    "van",
+    "von",
+    "mc",
+    "mac",
+}
+
+
+def _normalize_middle_initial(raw: object) -> str:
+    val = " ".join(str(raw or "").strip().split())
+    if not val:
+        return ""
+    if re.fullmatch(r"[A-Za-z]\.?", val):
+        return f"{val[0].upper()}."
+    return val
+
+
+def _normalize_name_suffix(raw: object) -> str:
+    val = " ".join(str(raw or "").strip().split())
+    if not val:
+        return ""
+    low = val.lower()
+    if low in _RESIDENT_SUFFIX_MAP:
+        return _RESIDENT_SUFFIX_MAP[low]
+    return val
+
+
+def _compose_resident_full_name(
+    first_name: object,
+    middle_initial: object = "",
+    last_name: object = "",
+    suffix: object = "",
+) -> str:
+    fn = " ".join(str(first_name or "").strip().split())
+    mi = _normalize_middle_initial(middle_initial)
+    ln = " ".join(str(last_name or "").strip().split())
+    sfx = _normalize_name_suffix(suffix)
+    return " ".join(part for part in (fn, mi, ln, sfx) if part)
+
+
+def _parse_resident_name_parts(full_name: object) -> dict[str, str]:
+    raw = " ".join(str(full_name or "").strip().split())
+    if not raw:
+        return {"first_name": "", "middle_initial": "", "last_name": "", "suffix": ""}
+    tokens = raw.split()
+    suffix = ""
+    if len(tokens) >= 2:
+        last_clean = tokens[-1].strip(",")
+        if last_clean.lower() in _RESIDENT_SUFFIX_MAP:
+            suffix = _RESIDENT_SUFFIX_MAP[last_clean.lower()]
+            tokens = tokens[:-1]
+            if tokens:
+                tokens[-1] = tokens[-1].rstrip(",")
+    if len(tokens) == 1:
+        return {"first_name": tokens[0], "middle_initial": "", "last_name": "", "suffix": suffix}
+    mi_idx = -1
+    for i in range(len(tokens) - 2, 0, -1):
+        if re.fullmatch(r"[A-Za-z]\.?", tokens[i]):
+            mi_idx = i
+            break
+    if mi_idx != -1:
+        return {
+            "first_name": " ".join(tokens[:mi_idx]),
+            "middle_initial": _normalize_middle_initial(tokens[mi_idx]),
+            "last_name": " ".join(tokens[mi_idx + 1:]),
+            "suffix": suffix,
+        }
+    surname_start = len(tokens) - 1
+    if (
+        len(tokens) >= 4
+        and (tokens[-3].lower(), tokens[-2].lower()) in _COMPOUND_SURNAME_PREFIXES_2
+    ):
+        surname_start = len(tokens) - 3
+    elif len(tokens) >= 3 and tokens[-2].lower() in _COMPOUND_SURNAME_PREFIXES_1:
+        surname_start = len(tokens) - 2
+    return {
+        "first_name": " ".join(tokens[:surname_start]),
+        "middle_initial": "",
+        "last_name": " ".join(tokens[surname_start:]),
+        "suffix": suffix,
+    }
+
+
+def _extract_resident_surname(resident_or_name: object) -> str:
+    if isinstance(resident_or_name, dict):
+        explicit_last = " ".join(str(resident_or_name.get("last_name") or "").strip().split())
+        if explicit_last:
+            return explicit_last.lower()
+        parsed = _parse_resident_name_parts(resident_or_name.get("full_name"))
+    else:
+        parsed = _parse_resident_name_parts(resident_or_name)
+    return (parsed.get("last_name") or "").strip().lower()
+
+
 def _resolve_household_for_resident(
     full_name: str,
     raw_household: str | None,
     is_head: bool,
     current_id: int | None = None,
+    last_name: str | None = None,
 ) -> str:
     cleaned_hh = (raw_household or "").strip()
     if cleaned_hh and cleaned_hh != "UNASSIGNED":
         return cleaned_hh
 
-    parts = [p for p in (full_name or "").strip().split() if p]
-    if len(parts) < 2 and not is_head:
+    surname = " ".join(str(last_name or "").strip().split()).lower() or _extract_resident_surname(full_name)
+    if not surname and not is_head:
         return "UNASSIGNED"
 
-    surname = parts[-1].lower() if parts else ""
     try:
         all_residents = supabase_repository.list_residents()
     except Exception:
         all_residents = []
 
-    if not is_head and len(parts) >= 2:
+    if not is_head and surname:
         for r in all_residents:
             if current_id is not None and r.get("id") == current_id:
                 continue
             r_hh = (r.get("household") or "").strip()
             if not r_hh or r_hh == "UNASSIGNED":
                 continue
-            r_parts = [p for p in str(r.get("full_name") or "").strip().split() if p]
-            if r_parts and r_parts[-1].lower() == surname:
+            if _extract_resident_surname(r) == surname:
                 return r_hh
 
     existing_hhs = {
@@ -3944,6 +4065,26 @@ def create_resident():
         except ValueError:
             pass
 
+    has_structured_name = any(
+        k in payload for k in ("first_name", "middle_initial", "last_name", "suffix")
+    )
+    if has_structured_name:
+        first_name = " ".join(str(payload.get("first_name") or "").strip().split())
+        middle_initial = _normalize_middle_initial(payload.get("middle_initial"))
+        last_name = " ".join(str(payload.get("last_name") or "").strip().split())
+        suffix = _normalize_name_suffix(payload.get("suffix"))
+        if not first_name or not last_name:
+            return jsonify({"error": "First Name and Last Name are required"}), 400
+        payload["full_name"] = _compose_resident_full_name(
+            first_name, middle_initial, last_name, suffix
+        )
+    else:
+        parsed_parts = _parse_resident_name_parts(payload.get("full_name"))
+        first_name = parsed_parts["first_name"]
+        middle_initial = parsed_parts["middle_initial"]
+        last_name = parsed_parts["last_name"]
+        suffix = parsed_parts["suffix"]
+
     required_fields = ("full_name", "address", "age", "gender")
     missing_fields = [field for field in required_fields if not str(payload.get(field, "")).strip()]
     if missing_fields:
@@ -3985,7 +4126,9 @@ def create_resident():
 
         full_name_clean = str(payload["full_name"]).strip()
         raw_hh = str(payload.get("household", "")).strip()
-        resolved_hh = _resolve_household_for_resident(full_name_clean, raw_hh, is_head)
+        resolved_hh = _resolve_household_for_resident(
+            full_name_clean, raw_hh, is_head, last_name=last_name
+        )
         family_no = str(payload.get("family_no") or "").strip() or None
         marital_status = str(payload.get("marital_status") or "").strip() or None
         raw_years_living_in = payload.get("years_living_in")
@@ -4005,6 +4148,10 @@ def create_resident():
 
         resident = supabase_repository.add_resident({
             "full_name": full_name_clean,
+            "first_name": first_name,
+            "middle_initial": middle_initial,
+            "last_name": last_name,
+            "suffix": suffix,
             "address": str(payload["address"]).strip(),
             "household": resolved_hh,
             "family_no": family_no,
@@ -4068,6 +4215,54 @@ def update_resident(resident_id: int):
         if field in payload:
             value = str(payload[field] or "").strip()
             updates[field] = value or None
+
+    has_structured_name = any(
+        k in payload for k in ("first_name", "middle_initial", "last_name", "suffix")
+    )
+    if has_structured_name:
+        base_parts = _parse_resident_name_parts(existing.get("full_name"))
+        if existing.get("first_name"):
+            base_parts["first_name"] = str(existing.get("first_name") or "").strip()
+        if existing.get("middle_initial") is not None and str(existing.get("first_name") or "").strip():
+            base_parts["middle_initial"] = str(existing.get("middle_initial") or "").strip()
+        if existing.get("last_name"):
+            base_parts["last_name"] = str(existing.get("last_name") or "").strip()
+        if existing.get("suffix") is not None and str(existing.get("first_name") or "").strip():
+            base_parts["suffix"] = str(existing.get("suffix") or "").strip()
+
+        fn = (
+            " ".join(str(payload.get("first_name") or "").strip().split())
+            if "first_name" in payload
+            else base_parts["first_name"]
+        )
+        mi = (
+            _normalize_middle_initial(payload.get("middle_initial"))
+            if "middle_initial" in payload
+            else _normalize_middle_initial(base_parts["middle_initial"])
+        )
+        ln = (
+            " ".join(str(payload.get("last_name") or "").strip().split())
+            if "last_name" in payload
+            else base_parts["last_name"]
+        )
+        sfx = (
+            _normalize_name_suffix(payload.get("suffix"))
+            if "suffix" in payload
+            else _normalize_name_suffix(base_parts["suffix"])
+        )
+        if not fn or not ln:
+            return jsonify({"error": "First Name and Last Name are required"}), 400
+        updates["first_name"] = fn
+        updates["middle_initial"] = mi
+        updates["last_name"] = ln
+        updates["suffix"] = sfx
+        updates["full_name"] = _compose_resident_full_name(fn, mi, ln, sfx)
+    elif "full_name" in updates and updates["full_name"]:
+        parsed_parts = _parse_resident_name_parts(updates["full_name"])
+        updates["first_name"] = parsed_parts["first_name"]
+        updates["middle_initial"] = parsed_parts["middle_initial"]
+        updates["last_name"] = parsed_parts["last_name"]
+        updates["suffix"] = parsed_parts["suffix"]
     if "years_living_in" in payload:
         raw_yli = payload.get("years_living_in")
         if raw_yli in (None, ""):
@@ -4106,22 +4301,31 @@ def update_resident(resident_id: int):
             updates[bool_col] = bool(payload[bool_col])
 
     effective_name = str(updates.get("full_name") or existing.get("full_name") or "").strip()
+    effective_last_name = str(updates.get("last_name") or existing.get("last_name") or "").strip() or None
     effective_is_head = bool(updates.get("is_head", existing.get("is_head", False)))
 
     if "household" in payload:
         raw_hh = str(payload.get("household") or "").strip()
         # Explicit unlink from family modal sends household="UNASSIGNED" without full_name
-        if raw_hh == "UNASSIGNED" and "full_name" not in payload:
+        if raw_hh == "UNASSIGNED" and "full_name" not in payload and "last_name" not in payload:
             updates["household"] = "UNASSIGNED"
         else:
             existing_hh = str(existing.get("household") or "").strip()
             candidate_hh = raw_hh or (existing_hh if existing_hh != "UNASSIGNED" else "")
             updates["household"] = _resolve_household_for_resident(
-                effective_name, candidate_hh, effective_is_head, current_id=resident_id
+                effective_name,
+                candidate_hh,
+                effective_is_head,
+                current_id=resident_id,
+                last_name=effective_last_name,
             )
     elif str(existing.get("household") or "UNASSIGNED") == "UNASSIGNED":
         resolved_hh = _resolve_household_for_resident(
-            effective_name, "", effective_is_head, current_id=resident_id
+            effective_name,
+            "",
+            effective_is_head,
+            current_id=resident_id,
+            last_name=effective_last_name,
         )
         if resolved_hh != "UNASSIGNED":
             updates["household"] = resolved_hh
@@ -4396,7 +4600,24 @@ def submit_field_survey():
         }), 400
 
     # 2. Validate required resident fields & auto-compute age from DOB
-    full_name = str(payload.get("full_name") or "").strip()
+    has_structured_name = any(
+        k in payload for k in ("first_name", "middle_initial", "last_name", "suffix")
+    )
+    if has_structured_name:
+        fs_first_name = " ".join(str(payload.get("first_name") or "").strip().split())
+        fs_middle_initial = _normalize_middle_initial(payload.get("middle_initial"))
+        fs_last_name = " ".join(str(payload.get("last_name") or "").strip().split())
+        fs_suffix = _normalize_name_suffix(payload.get("suffix"))
+        full_name = _compose_resident_full_name(
+            fs_first_name, fs_middle_initial, fs_last_name, fs_suffix
+        )
+    else:
+        full_name = str(payload.get("full_name") or "").strip()
+        fs_parts = _parse_resident_name_parts(full_name)
+        fs_first_name = fs_parts["first_name"]
+        fs_middle_initial = fs_parts["middle_initial"]
+        fs_last_name = fs_parts["last_name"]
+        fs_suffix = fs_parts["suffix"]
     address = str(payload.get("address") or "").strip()
     purok = str(payload.get("purok") or "").strip()
     if purok and purok.lower() not in address.lower():
@@ -4416,7 +4637,12 @@ def submit_field_survey():
             return jsonify({"error": "Date of birth must be a valid date."}), 400
 
     missing = []
-    if not full_name:
+    if has_structured_name:
+        if not fs_first_name:
+            missing.append("First Name")
+        if not fs_last_name:
+            missing.append("Last Name")
+    elif not full_name:
         missing.append("Full Name")
     if not address:
         missing.append("Address / Purok")
@@ -4503,7 +4729,9 @@ def submit_field_survey():
         sector = f"{sector}, Registered Voter" if sector else "Registered Voter"
 
     raw_hh = str(payload.get("household") or "").strip()
-    resolved_hh = _resolve_household_for_resident(full_name, raw_hh, is_head)
+    resolved_hh = _resolve_household_for_resident(
+        full_name, raw_hh, is_head, last_name=fs_last_name
+    )
     now_iso = manila_now().isoformat()
     collector_name = str(user.get("full_name") or user.get("email") or "Barangay Official").strip()
     collector_email = str(user.get("email") or "").strip().lower() or None
@@ -4525,6 +4753,10 @@ def submit_field_survey():
 
     resident_data = {
         "full_name": full_name,
+        "first_name": fs_first_name,
+        "middle_initial": fs_middle_initial,
+        "last_name": fs_last_name,
+        "suffix": fs_suffix,
         "address": address,
         "household": resolved_hh,
         "family_no": str(payload.get("family_no") or "").strip() or None,
