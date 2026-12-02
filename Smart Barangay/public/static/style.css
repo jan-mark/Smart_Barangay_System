@@ -11252,7 +11252,8 @@ html, body { max-width: 100%; overflow-x: clip; -webkit-text-size-adjust: 100%; 
 }
 
 #walkin-doc-modal [hidden],
-#official-modal [hidden] {
+#official-modal [hidden],
+#role-permissions-modal [hidden] {
     display: none !important;
 }
 

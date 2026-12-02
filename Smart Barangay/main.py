@@ -138,7 +138,17 @@ def _normalize_rbac_roles(raw_roles) -> list[dict]:
         else:
             raw_mods = item.get("modules") if isinstance(item.get("modules"), list) else []
             mods = [m for m in ALL_RBAC_MODULES if m in set(str(x).strip() for x in raw_mods)]
-        normalized.append({"id": rid, "name": name, "description": desc, "modules": mods})
+        entry: dict[str, object] = {"id": rid, "name": name, "description": desc, "modules": mods}
+        official_id = str(item.get("official_id") or "").strip()[:120]
+        official_email = str(item.get("official_email") or "").strip().lower()[:180]
+        official_position = str(item.get("official_position") or "").strip()[:120]
+        if official_id:
+            entry["official_id"] = official_id
+        if official_email:
+            entry["official_email"] = official_email
+        if official_position:
+            entry["official_position"] = official_position
+        normalized.append(entry)
     if "super-admin" not in seen_ids:
         normalized.insert(0, dict(DEFAULT_RBAC_ROLES[0], modules=list(ALL_RBAC_MODULES)))
     return normalized
@@ -248,10 +258,25 @@ def resolve_user_rbac(user: dict | None, force_refresh: bool = False) -> tuple[s
         sa = by_id.get("super-admin") or DEFAULT_RBAC_ROLES[0]
         return set(ALL_RBAC_MODULES), sa
 
-    # 1. Check custom roles added by Super Admin (matched against official's position or department)
+    # 0. Highest priority: Direct per-official RBAC role assigned to this registered official
+    uid = str(user.get("id") or "").strip()
+    uemail = str(user.get("email") or "").strip().lower()
+    uname = str(user.get("full_name") or "").strip().lower()
     built_in_ids = {"super-admin", "admin", "barangay-official"}
     for r in roles:
         if r["id"] in built_in_ids:
+            continue
+        r_oid = str(r.get("official_id") or "").strip()
+        r_oemail = str(r.get("official_email") or "").strip().lower()
+        rname = str(r.get("name") or "").strip().lower()
+        if (uid and r_oid and uid == r_oid) or (uemail and r_oemail and uemail == r_oemail):
+            return set(r.get("modules") or []), r
+        if uname and rname and uname == rname and (r_oid or r_oemail):
+            return set(r.get("modules") or []), r
+
+    # 1. Check custom position/department roles added by Super Admin
+    for r in roles:
+        if r["id"] in built_in_ids or r.get("official_id") or r.get("official_email"):
             continue
         rname = str(r.get("name") or "").strip().lower()
         if not rname:
@@ -1640,6 +1665,33 @@ def update_rbac_roles():
     roles = payload.get("roles")
     if not isinstance(roles, list) or not roles:
         return jsonify({"error": "A non-empty roles list is required"}), 400
+
+    # Ensure any newly added role corresponds to an active registered Barangay Official
+    existing_roles = load_rbac_roles(force_refresh=True)
+    existing_ids = {str(r.get("id") or "").strip() for r in existing_roles} | {"super-admin", "admin", "barangay-official"}
+    new_entries = [r for r in roles if isinstance(r, dict) and str(r.get("id") or "").strip() not in existing_ids]
+    if new_entries:
+        active_officials = [
+            o for o in (supabase_repository.list_officials() or [])
+            if str(o.get("status") or "Active").strip().lower() not in ("archived", "inactive", "suspended")
+        ]
+        by_id = {str(o.get("id") or "").strip(): o for o in active_officials if o.get("id")}
+        by_email = {str(o.get("email") or "").strip().lower(): o for o in active_officials if o.get("email")}
+        by_name = {str(o.get("full_name") or "").strip().lower(): o for o in active_officials if o.get("full_name")}
+        for item in new_entries:
+            oid = str(item.get("official_id") or "").strip()
+            oemail = str(item.get("official_email") or "").strip().lower()
+            oname = str(item.get("name") or "").strip().lower()
+            matched = by_id.get(oid) or by_email.get(oemail) or by_name.get(oname)
+            if not matched:
+                return jsonify({
+                    "error": "Only active registered Barangay Officials can be added to Roles & Permissions."
+                }), 400
+            item["official_id"] = str(matched.get("id") or oid).strip()
+            item["official_email"] = str(matched.get("email") or oemail).strip().lower()
+            item["official_position"] = str(matched.get("position") or item.get("official_position") or "Barangay Official").strip()
+            item["name"] = str(matched.get("full_name") or item.get("name") or "Barangay Official").strip()
+
     saved, cloud_saved = save_rbac_roles(roles)
     record_audit_log("UPDATE_RBAC_ROLES", "Security", f"Updated RBAC role permissions ({len(saved)} roles configured).", severity="warning")
     resp = make_response(jsonify({

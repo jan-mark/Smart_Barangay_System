@@ -1155,7 +1155,6 @@
                                             <thead>
                                                 <tr>
                                                     <th>Role</th>
-                                                    <th>Description</th>
                                                     <th>Module Access</th>
                                                     <th>Actions</th>
                                                 </tr>
@@ -2599,14 +2598,17 @@
             </div>
             <form id="role-permissions-form" autocomplete="off">
                 <input type="hidden" id="role-perm-edit-id" value="">
-                <div class="role-perm-fields">
-                    <label>
-                        <span>Role Name</span>
-                        <input type="text" id="role-perm-name" required maxlength="80" placeholder="e.g. Barangay Treasurer, Health Committee">
+                <div class="role-perm-fields" style="grid-template-columns: 1fr;">
+                    <label id="role-perm-official-wrap">
+                        <span>Select Registered Barangay Official</span>
+                        <select id="role-perm-official-select" style="width: 100%; height: 42px; border: 1px solid #CBD5E1; border-radius: 10px; padding: 0 12px; font-size: 13.5px; color: #0F172A; background: #FFFFFF;">
+                            <option value="">Select a registered official...</option>
+                        </select>
+                        <small id="role-perm-empty-note" hidden style="margin-top: 6px; color: #B45309; font-size: 12px; font-weight: 500;">All active registered barangay officials already have roles assigned, or no officials are registered yet. Register an official in Manage Officials first.</small>
                     </label>
-                    <label>
-                        <span>Description</span>
-                        <input type="text" id="role-perm-desc" required maxlength="160" placeholder="e.g. Manage document approvals and resident records">
+                    <label id="role-perm-name-wrap" hidden>
+                        <span>Role / Official</span>
+                        <input type="text" id="role-perm-name" maxlength="80" readonly>
                     </label>
                 </div>
 
@@ -6715,14 +6717,20 @@
             if (!Array.isArray(raw) || !raw.length) {
                 return defaultRbacRoles.map((r) => ({ ...r, modules: [...r.modules] }));
             }
-            return raw.map((r) => ({
-                id: r.id || `role-${Date.now()}`,
-                name: String(r.name || 'Custom Role'),
-                description: String(r.description || ''),
-                modules: Array.isArray(r.modules)
-                    ? r.modules.filter((m) => ALL_RBAC_MODULE_KEYS.includes(m))
-                    : [...ALL_RBAC_MODULE_KEYS]
-            }));
+            return raw.map((r) => {
+                const item = {
+                    id: r.id || `role-${Date.now()}`,
+                    name: String(r.name || 'Custom Role'),
+                    description: String(r.description || ''),
+                    modules: Array.isArray(r.modules)
+                        ? r.modules.filter((m) => ALL_RBAC_MODULE_KEYS.includes(m))
+                        : [...ALL_RBAC_MODULE_KEYS]
+                };
+                if (r.official_id) item.official_id = String(r.official_id);
+                if (r.official_email) item.official_email = String(r.official_email).trim().toLowerCase();
+                if (r.official_position) item.official_position = String(r.official_position).trim();
+                return item;
+            });
         };
         const loadRbacRoles = () => {
             try {
@@ -6739,6 +6747,10 @@
             const suggestions = new Set();
             rbacRoles.forEach((r) => {
                 if (r.id === 'super-admin') return;
+                if (r.official_id || r.official_email) {
+                    if (r.official_position && r.official_position.trim()) suggestions.add(r.official_position.trim());
+                    return;
+                }
                 if (r.name && r.name.trim()) suggestions.add(r.name.trim());
             });
             if (!suggestions.size) {
@@ -6799,8 +6811,11 @@
         const rolePermModal = document.querySelector('#role-permissions-modal');
         const rolePermForm = document.querySelector('#role-permissions-form');
         const rolePermEditId = document.querySelector('#role-perm-edit-id');
+        const rolePermOfficialWrap = document.querySelector('#role-perm-official-wrap');
+        const rolePermOfficialSelect = document.querySelector('#role-perm-official-select');
+        const rolePermEmptyNote = document.querySelector('#role-perm-empty-note');
+        const rolePermNameWrap = document.querySelector('#role-perm-name-wrap');
         const rolePermNameInput = document.querySelector('#role-perm-name');
-        const rolePermDescInput = document.querySelector('#role-perm-desc');
         const rolePermGrid = document.querySelector('#role-perm-checklist-grid');
         const rolePermCountBadge = document.querySelector('#role-perm-count-badge');
         const rolePermLockNote = document.querySelector('#role-perm-lock-note');
@@ -6823,10 +6838,28 @@
             if (rolePermModal) rolePermModal.hidden = true;
         };
 
-        const openRolePermModal = (role = null) => {
+        const getAvailableOfficialsForRole = () => {
+            const assignedIds = new Set(rbacRoles.map((r) => String(r.official_id || '').trim()).filter(Boolean));
+            const assignedEmails = new Set(rbacRoles.map((r) => String(r.official_email || '').trim().toLowerCase()).filter(Boolean));
+            return (officialsData || []).filter((off) => {
+                if (normalizeOfficialStatus(off) === 'Archived') return false;
+                const oid = String(off.id || '').trim();
+                const oem = String(off.email || '').trim().toLowerCase();
+                if (oid && assignedIds.has(oid)) return false;
+                if (oem && assignedEmails.has(oem)) return false;
+                return Boolean(String(off.full_name || '').trim());
+            });
+        };
+
+        const openRolePermModal = async (role = null) => {
             if (!rolePermModal || !rolePermGrid) return;
             const isEdit = Boolean(role);
             const isSuperAdmin = isEdit && role.id === 'super-admin';
+
+            if (!isEdit && (!officialsData || !officialsData.length) && typeof loadOfficials === 'function') {
+                await loadOfficials();
+            }
+
             const selectedModules = isSuperAdmin
                 ? [...ALL_RBAC_MODULE_KEYS]
                 : (isEdit ? (role.modules || []) : ['Dashboard']);
@@ -6834,18 +6867,50 @@
             const titleEl = document.querySelector('#role-perm-modal-title');
             const subEl = document.querySelector('#role-perm-modal-subtitle');
             const submitBtn = document.querySelector('#role-perm-submit-btn');
-            if (titleEl) titleEl.textContent = isEdit ? 'Edit Role & Permissions' : 'Add Role & Permissions';
+            if (titleEl) titleEl.textContent = isEdit ? 'Edit Role & Permissions' : 'Add Official Role & Permissions';
             if (subEl) subEl.textContent = isEdit
-                ? 'Update role details and choose which modules this role can access.'
-                : 'Create a new role and check which modules this role is allowed to access.';
-            if (submitBtn) submitBtn.innerHTML = `<i data-lucide="shield-check"></i> ${isEdit ? 'Save Permissions' : 'Add Role'}`;
+                ? 'Choose which system modules this role is allowed to access.'
+                : 'Select a registered Barangay Official and check which modules they can access.';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i data-lucide="shield-check"></i> ${isEdit ? 'Save Permissions' : 'Add Role'}`;
+            }
 
             if (rolePermEditId) rolePermEditId.value = isEdit ? role.id : '';
-            if (rolePermNameInput) {
-                rolePermNameInput.value = isEdit ? role.name : '';
-                rolePermNameInput.readOnly = isSuperAdmin;
+
+            if (isEdit) {
+                if (rolePermOfficialWrap) rolePermOfficialWrap.hidden = true;
+                if (rolePermOfficialSelect) rolePermOfficialSelect.required = false;
+                if (rolePermEmptyNote) rolePermEmptyNote.hidden = true;
+                if (rolePermNameWrap) rolePermNameWrap.hidden = false;
+                if (rolePermNameInput) {
+                    const displayRoleName = role.official_position
+                        ? `${role.name} (${role.official_position})`
+                        : role.name;
+                    rolePermNameInput.value = displayRoleName;
+                    rolePermNameInput.readOnly = true;
+                }
+            } else {
+                const available = getAvailableOfficialsForRole();
+                if (rolePermNameWrap) rolePermNameWrap.hidden = true;
+                if (rolePermOfficialWrap) rolePermOfficialWrap.hidden = false;
+                if (rolePermOfficialSelect) {
+                    rolePermOfficialSelect.required = true;
+                    if (available.length) {
+                        rolePermOfficialSelect.disabled = false;
+                        rolePermOfficialSelect.innerHTML = `<option value="">Select a registered official...</option>` + available.map((off) => {
+                            const label = `${off.full_name}${off.position ? ` — ${off.position}` : ''}`;
+                            return `<option value="${escapeHtml(off.id)}">${escapeHtml(label)}</option>`;
+                        }).join('');
+                    } else {
+                        rolePermOfficialSelect.disabled = true;
+                        rolePermOfficialSelect.innerHTML = `<option value="">No available registered officials</option>`;
+                    }
+                }
+                if (rolePermEmptyNote) rolePermEmptyNote.hidden = available.length > 0;
+                if (submitBtn) submitBtn.disabled = available.length === 0;
             }
-            if (rolePermDescInput) rolePermDescInput.value = isEdit ? role.description : '';
+
             if (rolePermLockNote) rolePermLockNote.hidden = !isSuperAdmin;
             if (rolePermSelectAllBtn) rolePermSelectAllBtn.disabled = isSuperAdmin;
             if (rolePermClearAllBtn) rolePermClearAllBtn.disabled = isSuperAdmin;
@@ -6872,8 +6937,9 @@
             rolePermModal.hidden = false;
             lucide.createIcons();
             setTimeout(() => {
-                if (isSuperAdmin) rolePermDescInput?.focus();
-                else rolePermNameInput?.focus();
+                if (!isEdit && rolePermOfficialSelect && !rolePermOfficialSelect.disabled) {
+                    rolePermOfficialSelect.focus();
+                }
             }, 30);
         };
 
@@ -6897,10 +6963,6 @@
         rolePermForm?.addEventListener('submit', async (event) => {
             event.preventDefault();
             const editId = (rolePermEditId?.value || '').trim();
-            const name = (rolePermNameInput?.value || '').trim();
-            const description = (rolePermDescInput?.value || '').trim();
-            if (!name) return showToast('Please enter a role name');
-
             const isSuperAdmin = editId === 'super-admin';
             const checkedModules = isSuperAdmin
                 ? [...ALL_RBAC_MODULE_KEYS]
@@ -6911,40 +6973,51 @@
             }
 
             if (editId) {
+                const existing = rbacRoles.find((r) => r.id === editId);
+                if (!existing) return;
                 const confirmed = await showConfirmModal({
                     title: 'Save Role Permissions?',
-                    message: `Do you want to save the updated permissions for "${name}" (${checkedModules.length}/${RBAC_MODULES.length} modules)?`,
+                    message: `Do you want to save the updated permissions for "${existing.name}" (${checkedModules.length}/${RBAC_MODULES.length} modules)?`,
                     confirmText: 'Yes, Save',
                     cancelText: 'No',
                     tone: 'primary',
                     icon: 'shield-check'
                 });
                 if (!confirmed) return;
-                const existing = rbacRoles.find((r) => r.id === editId);
-                if (existing) {
-                    if (!isSuperAdmin) existing.name = name;
-                    existing.description = description || existing.description;
-                    existing.modules = checkedModules;
-                }
+                existing.modules = checkedModules;
                 const savedOk = await saveRbacRoles();
                 renderSettingsRoles();
                 closeRolePermModal();
                 if (savedOk) {
-                    showToast(`Updated permissions for ${name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
+                    showToast(`Updated permissions for ${existing.name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
                 }
             } else {
-                rbacRoles.push({
-                    id: `role-${Date.now()}`,
-                    name,
-                    description: description || 'Custom barangay role',
+                const selectedOfficialId = String(rolePermOfficialSelect?.value || '').trim();
+                const official = (officialsData || []).find((o) => String(o.id) === selectedOfficialId);
+                if (!official) {
+                    return showToast('Please select a registered Barangay Official');
+                }
+                const officialName = String(official.full_name || '').trim();
+                const officialPos = String(official.position || 'Barangay Official').trim();
+                const officialEmail = String(official.email || '').trim().toLowerCase();
+                const newRole = {
+                    id: `official-${official.id}`,
+                    name: officialName,
+                    official_id: String(official.id),
+                    official_email: officialEmail,
+                    official_position: officialPos,
+                    description: '',
                     modules: checkedModules
-                });
+                };
+                rbacRoles.push(newRole);
                 const savedOk = await saveRbacRoles();
+                if (!savedOk) {
+                    rbacRoles = rbacRoles.filter((r) => r.id !== newRole.id);
+                    return;
+                }
                 renderSettingsRoles();
                 closeRolePermModal();
-                if (savedOk) {
-                    showToast(`Added role: ${name} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
-                }
+                showToast(`Added role for ${officialName} (${checkedModules.length}/${RBAC_MODULES.length} modules)`);
             }
         });
 
@@ -6968,8 +7041,12 @@
             if (addRoleBtn) addRoleBtn.hidden = !canEditRoles;
             tbody.innerHTML = rbacRoles.map((role) => `
                 <tr>
-                    <td>${escapeHtml(role.name)}</td>
-                    <td>${escapeHtml(role.description)}</td>
+                    <td>
+                        <div style="display:flex;flex-direction:column;gap:2px;">
+                            <strong>${escapeHtml(role.name)}</strong>
+                            ${role.official_position ? `<small style="font-size:11.5px;color:#64748B;font-weight:500;">${escapeHtml(role.official_position)}</small>` : ''}
+                        </div>
+                    </td>
                     <td>${renderRolePermissionsBadges(role.modules)}</td>
                     <td>
                         <div class="settings-role-actions">
