@@ -115,8 +115,15 @@
                             <i data-lucide="arrow-right" class="btn-arrow"></i>
                         </button>
 
+                        <!-- Success Message Banner (e.g., after account unlock & password reset) -->
+                        <div id="login-success" role="status" style="display: none; margin-top: 12px; padding: 11px 14px; border-radius: 10px; background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(16, 185, 129, 0.48); font-size: 12.5px; line-height: 1.45;"></div>
+
                         <!-- Error Message Banner -->
                         <div class="auth-error-banner" id="login-error" role="alert" style="display: none;"></div>
+                        <button type="button" id="login-unlock-cta-btn" style="display: none; width: 100%; margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.16); color: inherit; font-size: 13px; font-weight: 700; cursor: pointer; align-items: center; justify-content: center; gap: 8px;">
+                            <i data-lucide="key-round" style="width:15px;height:15px;"></i>
+                            <span>Unlock Account &amp; Reset Password via Email</span>
+                        </button>
                     </form>
 
                     <!-- Step 2: Two-Factor Email OTP Verification Form -->
@@ -166,6 +173,132 @@
                         <div class="auth-error-banner" id="mfa-error" role="alert" style="display: none;"></div>
                     </form>
 
+                    <!-- Account Recovery Step 1: Enter Registered Email to Unlock / Reset Password -->
+                    <form id="recovery-email-form" class="auth-form" novalidate style="display: none;">
+                        <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:12px;padding:12px 14px;margin-bottom:16px;">
+                            <span style="width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,0.18);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                <i data-lucide="mail-check" style="width:20px;height:20px;"></i>
+                            </span>
+                            <div style="font-size:12.5px;line-height:1.45;">
+                                <strong style="display:block;font-size:13.5px;margin-bottom:2px;">Unlock Profile &amp; Reset Password</strong>
+                                <span>Enter your registered official email to receive a 6-digit recovery code.</span>
+                            </div>
+                        </div>
+
+                        <div class="auth-field-group">
+                            <label for="recovery-email-input" class="auth-field-label">Registered Email Address</label>
+                            <div class="auth-input-wrapper">
+                                <input
+                                    type="email"
+                                    id="recovery-email-input"
+                                    name="email"
+                                    required
+                                    placeholder="Enter your registered email"
+                                    autocomplete="email"
+                                >
+                            </div>
+                        </div>
+
+                        <button type="submit" class="auth-submit-button" id="recovery-send-btn">
+                            <span class="btn-text">Send Recovery Code</span>
+                            <i data-lucide="send" class="btn-arrow"></i>
+                        </button>
+
+                        <div style="display:flex;justify-content:flex-start;margin-top:12px;">
+                            <button type="button" id="recovery-email-back-btn" style="background:none;border:none;color:inherit;opacity:0.88;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 0;text-decoration:underline;">&larr; Back to Login</button>
+                        </div>
+
+                        <div class="auth-error-banner" id="recovery-email-error" role="alert" style="display: none;"></div>
+                    </form>
+
+                    <!-- Account Recovery Step 2: Verify OTP & Set New Password -->
+                    <form id="recovery-reset-form" class="auth-form" novalidate style="display: none;">
+                        <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:12px;padding:11px 13px;margin-bottom:14px;">
+                            <span style="width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,0.18);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                <i data-lucide="key-round" style="width:18px;height:18px;"></i>
+                            </span>
+                            <div style="font-size:12px;line-height:1.4;">
+                                <strong id="recovery-step2-title" style="display:block;font-size:13px;margin-bottom:1px;">Verify Code &amp; Update Password</strong>
+                                <span>Code sent to <strong id="recovery-masked-email">your email</strong>.</span>
+                            </div>
+                        </div>
+
+                        <div class="auth-field-group" style="margin-bottom:12px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                                <label for="recovery-otp-input" class="auth-field-label" style="margin-bottom:0;">6-Digit Recovery Code</label>
+                                <span id="recovery-expiry-timer" style="font-size:11.5px;opacity:0.9;font-family:'JetBrains Mono',monospace;">10:00</span>
+                            </div>
+                            <div class="auth-input-wrapper">
+                                <input
+                                    type="text"
+                                    id="recovery-otp-input"
+                                    inputmode="numeric"
+                                    maxlength="6"
+                                    autocomplete="one-time-code"
+                                    required
+                                    placeholder="000000"
+                                    style="text-align:center;letter-spacing:0.38em;font-size:18px;font-weight:700;font-family:'JetBrains Mono',monospace;"
+                                >
+                            </div>
+                        </div>
+
+                        <div class="auth-field-group" style="margin-bottom:12px;">
+                            <label for="recovery-new-password" class="auth-field-label">New Password</label>
+                            <div class="auth-input-wrapper has-toggle">
+                                <input
+                                    type="password"
+                                    id="recovery-new-password"
+                                    required
+                                    minlength="8"
+                                    placeholder="Enter strong new password"
+                                    autocomplete="new-password"
+                                >
+                                <button type="button" class="password-eye-toggle" id="toggle-recovery-pw" aria-label="Toggle new password visibility">
+                                    <i data-lucide="eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="auth-field-group" style="margin-bottom:10px;">
+                            <label for="recovery-confirm-password" class="auth-field-label">Confirm New Password</label>
+                            <div class="auth-input-wrapper has-toggle">
+                                <input
+                                    type="password"
+                                    id="recovery-confirm-password"
+                                    required
+                                    minlength="8"
+                                    placeholder="Re-enter new password"
+                                    autocomplete="new-password"
+                                >
+                                <button type="button" class="password-eye-toggle" id="toggle-recovery-confirm" aria-label="Toggle confirm password visibility">
+                                    <i data-lucide="eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="recovery-pw-checklist" style="font-size:11.5px;line-height:1.5;opacity:0.9;margin-bottom:12px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.09);display:flex;flex-wrap:wrap;gap:4px 12px;">
+                            <span data-rec-rule="len">• 8+ chars</span>
+                            <span data-rec-rule="upper">• Uppercase</span>
+                            <span data-rec-rule="lower">• Lowercase</span>
+                            <span data-rec-rule="num">• Number</span>
+                            <span data-rec-rule="special">• Special</span>
+                            <span data-rec-rule="match">• Match</span>
+                        </div>
+
+                        <button type="submit" class="auth-submit-button" id="recovery-reset-btn">
+                            <span class="btn-text">Unlock &amp; Update Password</span>
+                            <i data-lucide="check-circle-2" class="btn-arrow"></i>
+                        </button>
+
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;flex-wrap:wrap;">
+                            <button type="button" id="recovery-reset-back-btn" style="background:none;border:none;color:inherit;opacity:0.88;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 0;text-decoration:underline;">&larr; Back to Login</button>
+                            <button type="button" id="recovery-resend-btn" style="background:none;border:none;color:inherit;opacity:0.92;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 0;text-decoration:underline;">Resend Code</button>
+                        </div>
+
+                        <div id="recovery-info-banner" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,0.22);border:1px solid rgba(16,185,129,0.45);font-size:12px;line-height:1.4;"></div>
+                        <div class="auth-error-banner" id="recovery-reset-error" role="alert" style="display: none;"></div>
+                    </form>
+
                     <!-- Bottom Copyright Notice -->
                     <footer class="form-panel-footer">
                         <span>COPYRIGHT &copy; 2026 BARANGAY DON FELIPE LARRAZABAL &middot; ALL RIGHTS RESERVED</span>
@@ -173,12 +306,6 @@
                 </section>
             </main>
         </div>
-    </div>
-
-    <!-- Password Recovery Modal / Toast helper -->
-    <div class="recovery-toast" id="recovery-toast" style="display: none;">
-        <i data-lucide="info"></i>
-        <span>For account recovery or password resets, please contact the Barangay Administrator or email support@smartbarangay.gov.ph</span>
     </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -205,38 +332,30 @@
             });
         }
 
-        // 2. Password Visibility Toggle
-        const togglePasswordBtn = document.getElementById('toggle-password');
-        const passwordInput = document.getElementById('login-password');
-
-        if (togglePasswordBtn && passwordInput) {
-            togglePasswordBtn.addEventListener('click', () => {
-                const isPassword = passwordInput.type === 'password';
-                passwordInput.type = isPassword ? 'text' : 'password';
-                togglePasswordBtn.innerHTML = isPassword ? '<i data-lucide="eye-off"></i>' : '<i data-lucide="eye"></i>';
+        // 2. Password Visibility Toggles
+        const wireEyeToggle = (btnId, inputId) => {
+            const btn = document.getElementById(btnId);
+            const inp = document.getElementById(inputId);
+            if (!btn || !inp) return;
+            btn.addEventListener('click', () => {
+                const isPw = inp.type === 'password';
+                inp.type = isPw ? 'text' : 'password';
+                btn.innerHTML = isPw ? '<i data-lucide="eye-off"></i>' : '<i data-lucide="eye"></i>';
                 lucide.createIcons();
             });
-        }
+        };
+        wireEyeToggle('toggle-password', 'login-password');
+        wireEyeToggle('toggle-recovery-pw', 'recovery-new-password');
+        wireEyeToggle('toggle-recovery-confirm', 'recovery-confirm-password');
 
-        // 3. Forgot Password Toast
-        const forgotLink = document.getElementById('forgot-password-link');
-        const recoveryToast = document.getElementById('recovery-toast');
-        if (forgotLink && recoveryToast) {
-            forgotLink.addEventListener('click', (e) => {
-                e.preventDefault();
-                recoveryToast.style.display = 'flex';
-                clearTimeout(window.recoveryToastTimer);
-                window.recoveryToastTimer = setTimeout(() => {
-                    recoveryToast.style.display = 'none';
-                }, 5000);
-            });
-        }
-
-        // 4. Authentication & Email OTP MFA Flow
+        // 3. Elements for Login, MFA OTP, and Email Account Recovery
         const loginHeader = document.getElementById('login-header');
         const loginForm = document.getElementById('login-form');
         const submitBtn = document.getElementById('submit-btn');
         const errorAlert = document.getElementById('login-error');
+        const successAlert = document.getElementById('login-success');
+        const unlockCtaBtn = document.getElementById('login-unlock-cta-btn');
+        const forgotLink = document.getElementById('forgot-password-link');
 
         const mfaForm = document.getElementById('mfa-form');
         const mfaOtpInput = document.getElementById('mfa-otp-input');
@@ -248,59 +367,133 @@
         const mfaError = document.getElementById('mfa-error');
         const mfaInfo = document.getElementById('mfa-info-banner');
 
+        const recEmailForm = document.getElementById('recovery-email-form');
+        const recEmailInput = document.getElementById('recovery-email-input');
+        const recSendBtn = document.getElementById('recovery-send-btn');
+        const recEmailBackBtn = document.getElementById('recovery-email-back-btn');
+        const recEmailError = document.getElementById('recovery-email-error');
+
+        const recResetForm = document.getElementById('recovery-reset-form');
+        const recOtpInput = document.getElementById('recovery-otp-input');
+        const recNewPwInput = document.getElementById('recovery-new-password');
+        const recConfirmPwInput = document.getElementById('recovery-confirm-password');
+        const recResetBtn = document.getElementById('recovery-reset-btn');
+        const recResetBackBtn = document.getElementById('recovery-reset-back-btn');
+        const recResendBtn = document.getElementById('recovery-resend-btn');
+        const recMaskedEmail = document.getElementById('recovery-masked-email');
+        const recExpiryTimer = document.getElementById('recovery-expiry-timer');
+        const recStep2Title = document.getElementById('recovery-step2-title');
+        const recInfoBanner = document.getElementById('recovery-info-banner');
+        const recResetError = document.getElementById('recovery-reset-error');
+
         let mfaExpiryInterval = null;
         let mfaResendInterval = null;
+        let recExpiryInterval = null;
+        let recResendInterval = null;
+        let activeRecoveryEmail = '';
 
-        const stopMfaTimers = () => {
-            if (mfaExpiryInterval) { clearInterval(mfaExpiryInterval); mfaExpiryInterval = null; }
-            if (mfaResendInterval) { clearInterval(mfaResendInterval); mfaResendInterval = null; }
+        const stopAllTimers = () => {
+            [mfaExpiryInterval, mfaResendInterval, recExpiryInterval, recResendInterval].forEach((t) => {
+                if (t) clearInterval(t);
+            });
+            mfaExpiryInterval = mfaResendInterval = recExpiryInterval = recResendInterval = null;
         };
 
-        const startMfaTimers = (expiresIn = 300, cooldown = 30) => {
-            stopMfaTimers();
+        const hideAllPanels = () => {
+            if (loginForm) loginForm.style.display = 'none';
+            if (mfaForm) mfaForm.style.display = 'none';
+            if (recEmailForm) recEmailForm.style.display = 'none';
+            if (recResetForm) recResetForm.style.display = 'none';
+        };
+
+        const startCountdownTimers = ({
+            expiresIn,
+            cooldown,
+            timerEl,
+            resendBtn,
+            resendLabel,
+            setExpTimer,
+            setCdTimer,
+        }) => {
             let remExp = Number(expiresIn) || 300;
             const paintExp = () => {
-                if (!mfaExpiryTimer) return;
+                if (!timerEl) return;
                 if (remExp <= 0) {
-                    mfaExpiryTimer.textContent = 'Expired';
-                    clearInterval(mfaExpiryInterval);
-                    mfaExpiryInterval = null;
+                    timerEl.textContent = 'Expired';
                     return;
                 }
                 const mm = String(Math.floor(remExp / 60)).padStart(2, '0');
                 const ss = String(remExp % 60).padStart(2, '0');
-                mfaExpiryTimer.textContent = `${mm}:${ss}`;
+                timerEl.textContent = `${mm}:${ss}`;
             };
             paintExp();
-            mfaExpiryInterval = setInterval(() => { remExp -= 1; paintExp(); }, 1000);
+            const expInt = setInterval(() => {
+                remExp -= 1;
+                paintExp();
+                if (remExp <= 0) clearInterval(expInt);
+            }, 1000);
+            setExpTimer(expInt);
 
             let remCd = Number(cooldown) || 30;
             const paintCd = () => {
-                if (!mfaResendBtn) return;
+                if (!resendBtn) return;
                 if (remCd <= 0) {
-                    mfaResendBtn.disabled = false;
-                    mfaResendBtn.style.opacity = '0.95';
-                    mfaResendBtn.style.cursor = 'pointer';
-                    mfaResendBtn.textContent = 'Resend OTP';
-                    clearInterval(mfaResendInterval);
-                    mfaResendInterval = null;
+                    resendBtn.disabled = false;
+                    resendBtn.style.opacity = '0.95';
+                    resendBtn.style.cursor = 'pointer';
+                    resendBtn.textContent = resendLabel;
                     return;
                 }
-                mfaResendBtn.disabled = true;
-                mfaResendBtn.style.opacity = '0.55';
-                mfaResendBtn.style.cursor = 'not-allowed';
-                mfaResendBtn.textContent = `Resend OTP (${remCd}s)`;
+                resendBtn.disabled = true;
+                resendBtn.style.opacity = '0.55';
+                resendBtn.style.cursor = 'not-allowed';
+                resendBtn.textContent = `${resendLabel} (${remCd}s)`;
             };
             paintCd();
-            mfaResendInterval = setInterval(() => { remCd -= 1; paintCd(); }, 1000);
+            const cdInt = setInterval(() => {
+                remCd -= 1;
+                paintCd();
+                if (remCd <= 0) clearInterval(cdInt);
+            }, 1000);
+            setCdTimer(cdInt);
+        };
+
+        const showLoginStep = (errText = '', okText = '', prefillEmail = '') => {
+            stopAllTimers();
+            hideAllPanels();
+            if (loginHeader) {
+                loginHeader.querySelector('.form-title').textContent = 'Welcome Back';
+                loginHeader.querySelector('.form-subtitle').textContent = 'Authorized Barangay Officials only. Enter your credentials to log in.';
+            }
+            if (loginForm) loginForm.style.display = 'block';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('loading');
+            }
+            if (prefillEmail) {
+                const emailEl = document.getElementById('login-email');
+                const pwEl = document.getElementById('login-password');
+                if (emailEl) emailEl.value = prefillEmail;
+                if (pwEl) pwEl.value = '';
+            }
+            if (errorAlert) {
+                errorAlert.textContent = errText || '';
+                errorAlert.style.display = errText ? 'block' : 'none';
+            }
+            if (unlockCtaBtn) unlockCtaBtn.style.display = 'none';
+            if (successAlert) {
+                successAlert.textContent = okText || '';
+                successAlert.style.display = okText ? 'block' : 'none';
+            }
         };
 
         const showMfaStep = (maskedEmail, expiresIn, cooldown, infoText = '') => {
+            stopAllTimers();
+            hideAllPanels();
             if (loginHeader) {
                 loginHeader.querySelector('.form-title').textContent = 'Verify Your Identity';
                 loginHeader.querySelector('.form-subtitle').textContent = 'Multi-Factor Authentication protects every official login.';
             }
-            if (loginForm) loginForm.style.display = 'none';
             if (mfaForm) mfaForm.style.display = 'block';
             if (mfaMaskedEmail) mfaMaskedEmail.textContent = maskedEmail || 'your registered email';
             if (mfaError) { mfaError.style.display = 'none'; mfaError.textContent = ''; }
@@ -312,38 +505,127 @@
                 mfaOtpInput.value = '';
                 setTimeout(() => mfaOtpInput.focus(), 60);
             }
-            startMfaTimers(expiresIn, cooldown);
+            startCountdownTimers({
+                expiresIn,
+                cooldown,
+                timerEl: mfaExpiryTimer,
+                resendBtn: mfaResendBtn,
+                resendLabel: 'Resend OTP',
+                setExpTimer: (t) => { mfaExpiryInterval = t; },
+                setCdTimer: (t) => { mfaResendInterval = t; },
+            });
             lucide.createIcons();
         };
 
-        const showLoginStep = (errText = '') => {
-            stopMfaTimers();
+        const showRecoveryEmailStep = (prefill = '') => {
+            stopAllTimers();
+            hideAllPanels();
             if (loginHeader) {
-                loginHeader.querySelector('.form-title').textContent = 'Welcome Back';
-                loginHeader.querySelector('.form-subtitle').textContent = 'Authorized Barangay Officials only. Enter your credentials to log in.';
+                loginHeader.querySelector('.form-title').textContent = 'Account Recovery';
+                loginHeader.querySelector('.form-subtitle').textContent = 'Unlock a locked profile or reset your password using your registered email.';
             }
-            if (mfaForm) mfaForm.style.display = 'none';
-            if (loginForm) loginForm.style.display = 'block';
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.classList.remove('loading');
+            if (recEmailForm) recEmailForm.style.display = 'block';
+            if (recEmailError) { recEmailError.style.display = 'none'; recEmailError.textContent = ''; }
+            if (recSendBtn) {
+                recSendBtn.disabled = false;
+                recSendBtn.classList.remove('loading');
             }
-            if (errText && errorAlert) {
-                errorAlert.textContent = errText;
-                errorAlert.style.display = 'block';
+            if (recEmailInput) {
+                recEmailInput.value = prefill || document.getElementById('login-email')?.value?.trim() || '';
+                setTimeout(() => recEmailInput.focus(), 60);
             }
+            lucide.createIcons();
+        };
+
+        const evaluateRecoveryPassword = () => {
+            const pw = recNewPwInput?.value || '';
+            const conf = recConfirmPwInput?.value || '';
+            const checks = {
+                len: pw.length >= 8,
+                upper: /[A-Z]/.test(pw),
+                lower: /[a-z]/.test(pw),
+                num: /[0-9]/.test(pw),
+                special: /[^A-Za-z0-9]/.test(pw),
+                match: Boolean(pw) && pw === conf,
+            };
+            Object.entries(checks).forEach(([k, ok]) => {
+                const el = document.querySelector(`[data-rec-rule="${k}"]`);
+                if (el) {
+                    el.style.color = ok ? '#86EFAC' : '';
+                    el.style.fontWeight = ok ? '700' : '400';
+                }
+            });
+            return checks;
+        };
+        recNewPwInput?.addEventListener('input', evaluateRecoveryPassword);
+        recConfirmPwInput?.addEventListener('input', evaluateRecoveryPassword);
+
+        const showRecoveryResetStep = ({ maskedEmail, wasLocked, expiresIn, cooldown, infoText }) => {
+            stopAllTimers();
+            hideAllPanels();
+            if (loginHeader) {
+                loginHeader.querySelector('.form-title').textContent = wasLocked ? 'Unlock Account' : 'Reset Password';
+                loginHeader.querySelector('.form-subtitle').textContent = 'Enter the 6-digit recovery code sent to your registered email.';
+            }
+            if (recResetForm) recResetForm.style.display = 'block';
+            if (recStep2Title) {
+                recStep2Title.textContent = wasLocked
+                    ? 'Account Locked — Verify Email to Unlock & Reset'
+                    : 'Verify Code & Update Password';
+            }
+            if (recMaskedEmail) recMaskedEmail.textContent = maskedEmail || 'your registered email';
+            if (recResetError) { recResetError.style.display = 'none'; recResetError.textContent = ''; }
+            if (recInfoBanner) {
+                recInfoBanner.textContent = infoText || '';
+                recInfoBanner.style.display = infoText ? 'block' : 'none';
+            }
+            if (recOtpInput) recOtpInput.value = '';
+            if (recNewPwInput) recNewPwInput.value = '';
+            if (recConfirmPwInput) recConfirmPwInput.value = '';
+            if (recResetBtn) {
+                recResetBtn.disabled = false;
+                recResetBtn.classList.remove('loading');
+            }
+            evaluateRecoveryPassword();
+            startCountdownTimers({
+                expiresIn: expiresIn || 600,
+                cooldown: cooldown || 30,
+                timerEl: recExpiryTimer,
+                resendBtn: recResendBtn,
+                resendLabel: 'Resend Code',
+                setExpTimer: (t) => { recExpiryInterval = t; },
+                setCdTimer: (t) => { recResendInterval = t; },
+            });
+            setTimeout(() => recOtpInput?.focus(), 60);
+            lucide.createIcons();
         };
 
         mfaOtpInput?.addEventListener('input', () => {
             mfaOtpInput.value = mfaOtpInput.value.replace(/\D+/g, '').slice(0, 6);
         });
+        recOtpInput?.addEventListener('input', () => {
+            recOtpInput.value = recOtpInput.value.replace(/\D+/g, '').slice(0, 6);
+        });
 
         mfaBackBtn?.addEventListener('click', () => showLoginStep());
+        recEmailBackBtn?.addEventListener('click', () => showLoginStep());
+        recResetBackBtn?.addEventListener('click', () => showLoginStep());
 
+        forgotLink?.addEventListener('click', (e) => {
+            e.preventDefault();
+            showRecoveryEmailStep();
+        });
+        unlockCtaBtn?.addEventListener('click', () => {
+            showRecoveryEmailStep(document.getElementById('login-email')?.value?.trim() || '');
+        });
+
+        // 4. Login Step 1 (Password -> triggers Login MFA OTP)
         loginForm.addEventListener('submit', async (event) => {
             event.preventDefault();
             errorAlert.style.display = 'none';
             errorAlert.textContent = '';
+            if (successAlert) successAlert.style.display = 'none';
+            if (unlockCtaBtn) unlockCtaBtn.style.display = 'none';
 
             const email = document.getElementById('login-email').value.trim();
             const password = document.getElementById('login-password').value;
@@ -371,6 +653,10 @@
                 if (!response.ok) {
                     errorAlert.textContent = result.error || 'Invalid credentials. Please try again.';
                     errorAlert.style.display = 'block';
+                    if (result.locked && unlockCtaBtn) {
+                        unlockCtaBtn.style.display = 'inline-flex';
+                        lucide.createIcons();
+                    }
                     if (submitBtn) {
                         submitBtn.disabled = false;
                         submitBtn.classList.remove('loading');
@@ -406,6 +692,7 @@
             }
         });
 
+        // 5. Login Step 2 (Verify MFA Email OTP)
         mfaForm?.addEventListener('submit', async (event) => {
             event.preventDefault();
             if (mfaError) { mfaError.style.display = 'none'; mfaError.textContent = ''; }
@@ -447,7 +734,7 @@
                     mfaOtpInput?.select();
                     return;
                 }
-                stopMfaTimers();
+                stopAllTimers();
                 window.location.href = '/';
             } catch {
                 if (mfaVerifyBtn) {
@@ -479,7 +766,16 @@
                         mfaError.style.display = 'block';
                     }
                     if (result.retry_after) {
-                        startMfaTimers(300, result.retry_after);
+                        stopAllTimers();
+                        startCountdownTimers({
+                            expiresIn: 300,
+                            cooldown: result.retry_after,
+                            timerEl: mfaExpiryTimer,
+                            resendBtn: mfaResendBtn,
+                            resendLabel: 'Resend OTP',
+                            setExpTimer: (t) => { mfaExpiryInterval = t; },
+                            setCdTimer: (t) => { mfaResendInterval = t; },
+                        });
                     } else {
                         mfaResendBtn.disabled = false;
                         mfaResendBtn.textContent = 'Resend OTP';
@@ -490,7 +786,16 @@
                     mfaInfo.textContent = result.message || 'A new verification code was sent to your email.';
                     mfaInfo.style.display = 'block';
                 }
-                startMfaTimers(result.expires_in || 300, result.resend_cooldown || 30);
+                stopAllTimers();
+                startCountdownTimers({
+                    expiresIn: result.expires_in || 300,
+                    cooldown: result.resend_cooldown || 30,
+                    timerEl: mfaExpiryTimer,
+                    resendBtn: mfaResendBtn,
+                    resendLabel: 'Resend OTP',
+                    setExpTimer: (t) => { mfaExpiryInterval = t; },
+                    setCdTimer: (t) => { mfaResendInterval = t; },
+                });
                 mfaOtpInput?.focus();
             } catch {
                 if (mfaError) {
@@ -499,6 +804,179 @@
                 }
                 mfaResendBtn.disabled = false;
                 mfaResendBtn.textContent = 'Resend OTP';
+            }
+        });
+
+        // 6. Account Recovery Step 1 (Send Recovery OTP to Registered Email)
+        const requestRecoveryOtp = async (emailStr, fromResend = false) => {
+            const targetErr = fromResend ? recResetError : recEmailError;
+            if (targetErr) { targetErr.style.display = 'none'; targetErr.textContent = ''; }
+            if (!fromResend && recSendBtn) {
+                recSendBtn.disabled = true;
+                recSendBtn.classList.add('loading');
+            }
+            if (fromResend && recResendBtn) {
+                recResendBtn.disabled = true;
+                recResendBtn.textContent = 'Sending...';
+            }
+            try {
+                const response = await fetch('/api/auth/recovery/send-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: emailStr })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if (targetErr) {
+                        targetErr.textContent = result.error || 'Could not send recovery code.';
+                        targetErr.style.display = 'block';
+                    }
+                    if (!fromResend && recSendBtn) {
+                        recSendBtn.disabled = false;
+                        recSendBtn.classList.remove('loading');
+                    }
+                    if (fromResend && recResendBtn) {
+                        if (result.retry_after) {
+                            stopAllTimers();
+                            startCountdownTimers({
+                                expiresIn: 600,
+                                cooldown: result.retry_after,
+                                timerEl: recExpiryTimer,
+                                resendBtn: recResendBtn,
+                                resendLabel: 'Resend Code',
+                                setExpTimer: (t) => { recExpiryInterval = t; },
+                                setCdTimer: (t) => { recResendInterval = t; },
+                            });
+                        } else {
+                            recResendBtn.disabled = false;
+                            recResendBtn.textContent = 'Resend Code';
+                        }
+                    }
+                    return;
+                }
+                activeRecoveryEmail = emailStr;
+                showRecoveryResetStep({
+                    maskedEmail: result.masked_email,
+                    wasLocked: Boolean(result.was_locked),
+                    expiresIn: result.expires_in || 600,
+                    cooldown: result.resend_cooldown || 30,
+                    infoText: result.message || 'Recovery code sent to your registered email.',
+                });
+            } catch {
+                if (targetErr) {
+                    targetErr.textContent = 'Network error while sending recovery code.';
+                    targetErr.style.display = 'block';
+                }
+                if (!fromResend && recSendBtn) {
+                    recSendBtn.disabled = false;
+                    recSendBtn.classList.remove('loading');
+                }
+                if (fromResend && recResendBtn) {
+                    recResendBtn.disabled = false;
+                    recResendBtn.textContent = 'Resend Code';
+                }
+            }
+        };
+
+        recEmailForm?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const email = (recEmailInput?.value || '').trim();
+            if (!email) {
+                if (recEmailError) {
+                    recEmailError.textContent = 'Please enter your registered email address.';
+                    recEmailError.style.display = 'block';
+                }
+                recEmailInput?.focus();
+                return;
+            }
+            await requestRecoveryOtp(email, false);
+        });
+
+        recResendBtn?.addEventListener('click', async () => {
+            if (recResendBtn.disabled || !activeRecoveryEmail) return;
+            await requestRecoveryOtp(activeRecoveryEmail, true);
+        });
+
+        // 7. Account Recovery Step 2 (Verify OTP, Unlock Profile & Update Password)
+        recResetForm?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (recResetError) { recResetError.style.display = 'none'; recResetError.textContent = ''; }
+
+            const otp = (recOtpInput?.value || '').replace(/\D+/g, '');
+            const new_password = recNewPwInput?.value || '';
+            const confirm_password = recConfirmPwInput?.value || '';
+
+            if (otp.length !== 6) {
+                if (recResetError) {
+                    recResetError.textContent = 'Please enter the 6-digit recovery code sent to your email.';
+                    recResetError.style.display = 'block';
+                }
+                recOtpInput?.focus();
+                return;
+            }
+            const checks = evaluateRecoveryPassword();
+            if (!checks.len || !checks.upper || !checks.lower || !checks.num || !checks.special) {
+                if (recResetError) {
+                    recResetError.textContent = 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.';
+                    recResetError.style.display = 'block';
+                }
+                recNewPwInput?.focus();
+                return;
+            }
+            if (!checks.match) {
+                if (recResetError) {
+                    recResetError.textContent = 'New password and confirmation do not match.';
+                    recResetError.style.display = 'block';
+                }
+                recConfirmPwInput?.focus();
+                return;
+            }
+
+            if (recResetBtn) {
+                recResetBtn.disabled = true;
+                recResetBtn.classList.add('loading');
+            }
+
+            try {
+                const response = await fetch('/api/auth/recovery/reset', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ otp, new_password, confirm_password })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if (recResetBtn) {
+                        recResetBtn.disabled = false;
+                        recResetBtn.classList.remove('loading');
+                    }
+                    if (result.restart) {
+                        showRecoveryEmailStep(activeRecoveryEmail);
+                        if (recEmailError) {
+                            recEmailError.textContent = result.error || 'Recovery session expired. Please request a new code.';
+                            recEmailError.style.display = 'block';
+                        }
+                        return;
+                    }
+                    if (recResetError) {
+                        recResetError.textContent = result.error || 'Could not reset password.';
+                        recResetError.style.display = 'block';
+                    }
+                    return;
+                }
+                showLoginStep(
+                    '',
+                    result.message || 'Account unlocked and password updated! Sign in with your new password.',
+                    result.email || activeRecoveryEmail
+                );
+            } catch {
+                if (recResetBtn) {
+                    recResetBtn.disabled = false;
+                    recResetBtn.classList.remove('loading');
+                }
+                if (recResetError) {
+                    recResetError.textContent = 'Network error while updating password. Please try again.';
+                    recResetError.style.display = 'block';
+                }
             }
         });
     </script>

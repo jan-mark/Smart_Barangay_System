@@ -1310,6 +1310,68 @@ class SupabaseRepository:
             self._mark_offline(str(err))
             return self.offline_store.enqueue_update("profiles", user_id, data, base_snapshot={"id": user_id})
 
+    def find_official_by_email(self, email: str) -> dict[str, Any] | None:
+        """Look up an official profile (super_admin, admin, or barangay_official) by email."""
+        clean_email = str(email or "").strip().lower()
+        if not clean_email:
+            return None
+        client = self._require_server()
+        fields = "id,email,full_name,department,position,phone,role"
+        profile_row: dict[str, Any] | None = None
+        try:
+            resp = (
+                client.table("profiles")
+                .select(fields)
+                .ilike("email", clean_email)
+                .limit(5)
+                .execute()
+            )
+            for row in resp.data or []:
+                if str(row.get("email") or "").strip().lower() == clean_email:
+                    profile_row = dict(row)
+                    break
+        except Exception:
+            profile_row = None
+
+        if not profile_row:
+            try:
+                auth_users = client.auth.admin.list_users()
+                for au in auth_users or []:
+                    if str(getattr(au, "email", "") or "").strip().lower() == clean_email:
+                        uid = str(au.id)
+                        prof = (
+                            client.table("profiles")
+                            .select(fields)
+                            .eq("id", uid)
+                            .limit(1)
+                            .execute()
+                        )
+                        if prof.data:
+                            profile_row = dict(prof.data[0])
+                            profile_row["email"] = clean_email
+                        break
+            except Exception:
+                profile_row = None
+
+        if not profile_row:
+            return None
+
+        raw_role = str(profile_row.get("role") or "").strip().lower()
+        pos_val = str(profile_row.get("position") or "").strip()
+        if raw_role == "official":
+            eff_role = "barangay_official"
+        elif raw_role == "admin":
+            eff_role = "admin" if "secretary" in pos_val.lower() else "super_admin"
+        else:
+            eff_role = raw_role
+
+        if eff_role not in {"super_admin", "admin", "barangay_official"}:
+            return None
+
+        profile_row["role"] = eff_role
+        profile_row["email"] = str(profile_row.get("email") or clean_email).strip().lower()
+        return profile_row
+
     def update_password(
         self,
         user_id: str,

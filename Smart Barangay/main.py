@@ -417,6 +417,7 @@ MAX_LOGIN_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
 _LOGIN_ATTEMPTS_LOCK = threading.RLock()
 _LOGIN_META_KEY = "security_login_attempts_v1"
+_LOGIN_ATTEMPTS_CLOUD_FILE = "login_lockouts.json"
 
 
 def _get_client_ip() -> str:
@@ -438,6 +439,16 @@ def _get_user_agent() -> str:
 
 def _load_login_attempts() -> dict:
     try:
+        cloud_store = supabase_repository.load_cloud_json(_LOGIN_ATTEMPTS_CLOUD_FILE)
+        if isinstance(cloud_store, dict):
+            try:
+                supabase_repository.offline_store.set_meta(_LOGIN_META_KEY, json.dumps(cloud_store))
+            except Exception:
+                pass
+            return cloud_store
+    except Exception:
+        pass
+    try:
         raw = supabase_repository.offline_store.get_meta(_LOGIN_META_KEY)
         if raw:
             parsed = json.loads(raw)
@@ -451,6 +462,10 @@ def _load_login_attempts() -> dict:
 def _save_login_attempts(store: dict) -> None:
     try:
         supabase_repository.offline_store.set_meta(_LOGIN_META_KEY, json.dumps(store))
+    except Exception:
+        pass
+    try:
+        supabase_repository.save_cloud_json(_LOGIN_ATTEMPTS_CLOUD_FILE, store)
     except Exception:
         pass
 
@@ -1071,6 +1086,227 @@ def resend_login_otp_api():
         "expires_in": MFA_LOGIN_OTP_TTL_SECONDS,
         "resend_cooldown": MFA_RESEND_COOLDOWN_SECONDS,
         "message": f"A new 6-digit verification code was sent to {_mask_email(email)}.",
+    })
+
+
+def _send_recovery_otp_email(email: str, full_name: str, otp_code: str, ip_addr: str, is_locked: bool) -> dict:
+    brgy_cfg = get_barangay_settings()
+    brgy_name = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+    brgy_city = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+    now_str = manila_now().strftime("%B %d, %Y %I:%M %p PHT")
+    reason_line = (
+        "Your account is currently locked due to repeated failed password attempts. "
+        "Verifying this code will immediately UNLOCK your profile and let you set a new password."
+        if is_locked
+        else "We received a request to recover your official account and reset your password."
+    )
+    subject = f"[SmartBarangay] Account Recovery & Password Reset Code: {otp_code}"
+    body = (
+        f"Hello {full_name or 'Barangay Official'},\n\n"
+        f"{reason_line}\n\n"
+        f"ACCOUNT RECOVERY VERIFICATION CODE (OTP):\n"
+        f"    {otp_code}\n\n"
+        f"• Registered Email: {email}\n"
+        f"• Valid for: 10 minutes\n"
+        f"• Requested At: {now_str}\n"
+        f"• Request IP Address: {ip_addr}\n\n"
+        f"Enter this 6-digit code together with your new password on the SmartBarangay Sign In page to unlock your account and update your password.\n"
+        f"If you did not request this, ignore this message and notify the Barangay Administrator.\n\n"
+        f"SmartBarangay Security Team\n"
+        f"{brgy_name}, {brgy_city}"
+    )
+    return _send_gmail_notification(email, subject, body, resident_name=full_name or "Barangay Official")
+
+
+@app.post("/api/auth/recovery/send-otp")
+def send_account_recovery_otp_api():
+    payload = request.get_json(silent=True) or request.form
+    email = str(payload.get("email", "")).strip().lower()
+    ip_addr = _get_client_ip()
+    if not email or not _EMAIL_SYNTAX_RE.match(email):
+        return jsonify({"error": "Please enter a valid registered email address."}), 400
+
+    try:
+        official = supabase_repository.find_official_by_email(email)
+    except RepositoryConfigurationError as error:
+        return jsonify({"error": str(error), "configured": False}), 503
+    except Exception:
+        app.logger.exception("Recovery lookup failed")
+        return jsonify({"error": "Could not look up account right now. Please try again."}), 502
+
+    if not official:
+        record_audit_log(
+            "ACCOUNT_RECOVERY_UNKNOWN_EMAIL",
+            "Security",
+            f"Password recovery requested for unrecognized official email {email} from IP {ip_addr}.",
+            severity="warning",
+            actor={"email": email, "full_name": email, "role": "guest"},
+        )
+        return jsonify({"error": "No active Barangay Official account found with that email address."}), 404
+
+    if official.get("role") != "super_admin" and supabase_repository.is_official_archived(official.get("id"), official.get("email")):
+        record_audit_log(
+            "ACCOUNT_RECOVERY_DENIED_ARCHIVED",
+            "Security",
+            f"Archived official {email} attempted account recovery from IP {ip_addr}.",
+            severity="warning",
+            actor=official,
+        )
+        return jsonify({"error": "This official account has been deactivated. Please contact the Barangay Captain."}), 403
+
+    now_ts = int(time.time())
+    prev = session.get("pending_recovery_otp")
+    if isinstance(prev, dict) and prev.get("email") == email:
+        elapsed = now_ts - int(prev.get("last_sent_at") or 0)
+        if elapsed < MFA_RESEND_COOLDOWN_SECONDS:
+            wait_s = MFA_RESEND_COOLDOWN_SECONDS - elapsed
+            return jsonify({"error": f"Please wait {wait_s} second(s) before requesting another recovery code.", "retry_after": wait_s}), 429
+
+    is_locked, _ = _check_login_lockout(email)
+    otp_code = _generate_otp_code()
+    email_result = _send_recovery_otp_email(
+        email,
+        str(official.get("full_name") or email),
+        otp_code,
+        ip_addr,
+        is_locked,
+    )
+    if not email_result.get("smtp_delivered"):
+        smtp_err = email_result.get("smtp_error") or "Recovery email could not be delivered."
+        return jsonify({"error": f"Unable to send recovery code to {_mask_email(email)}: {smtp_err}"}), 503
+
+    nonce = secrets.token_hex(16)
+    session["pending_recovery_otp"] = {
+        "nonce": nonce,
+        "user_id": str(official["id"]),
+        "email": email,
+        "full_name": str(official.get("full_name") or email),
+        "role": str(official.get("role") or "barangay_official"),
+        "was_locked": bool(is_locked),
+        "otp_hash": _hash_otp(nonce, email, otp_code, "recovery"),
+        "expires_at": now_ts + MFA_REGISTER_OTP_TTL_SECONDS,
+        "last_sent_at": now_ts,
+        "attempts": 0,
+    }
+    session.modified = True
+    record_audit_log(
+        "ACCOUNT_RECOVERY_OTP_SENT",
+        "Security",
+        f"Sent 6-digit account recovery & password reset OTP to {email} (locked={is_locked}) from IP {ip_addr}.",
+        severity="info",
+        actor=official,
+    )
+    return jsonify({
+        "otp_sent": True,
+        "was_locked": bool(is_locked),
+        "masked_email": _mask_email(email),
+        "expires_in": MFA_REGISTER_OTP_TTL_SECONDS,
+        "resend_cooldown": MFA_RESEND_COOLDOWN_SECONDS,
+        "message": (
+            f"Recovery code sent to {_mask_email(email)}. Enter the 6-digit code and your new password to unlock your account."
+            if is_locked
+            else f"Recovery code sent to {_mask_email(email)}. Enter the 6-digit code and your new password below."
+        ),
+    })
+
+
+@app.post("/api/auth/recovery/reset")
+def complete_account_recovery_api():
+    payload = request.get_json(silent=True) or request.form
+    otp_code = re.sub(r"\s+", "", str(payload.get("otp") or payload.get("otp_code") or ""))
+    new_password = str(payload.get("new_password") or payload.get("password") or "")
+    confirm_password = str(payload.get("confirm_password") or payload.get("confirmation") or "")
+    pending = session.get("pending_recovery_otp")
+    ip_addr = _get_client_ip()
+
+    if not isinstance(pending, dict) or not pending.get("otp_hash") or not pending.get("user_id") or not pending.get("email"):
+        return jsonify({"error": "Your recovery session has expired. Please request a new recovery code.", "restart": True}), 401
+
+    email = str(pending["email"]).strip().lower()
+    user_id = str(pending["user_id"])
+    actor_info = {"id": user_id, "email": email, "full_name": pending.get("full_name") or email, "role": pending.get("role") or "barangay_official"}
+
+    if int(time.time()) > int(pending.get("expires_at") or 0):
+        session.pop("pending_recovery_otp", None)
+        return jsonify({"error": "Recovery code has expired. Please request a new code.", "expired": True}), 400
+
+    if not re.fullmatch(r"\d{6}", otp_code):
+        return jsonify({"error": "Please enter the 6-digit recovery code sent to your email."}), 400
+
+    if new_password != confirm_password:
+        return jsonify({"error": "New password and confirmation do not match."}), 400
+
+    pw_err = _validate_strong_password(new_password)
+    if pw_err:
+        return jsonify({"error": pw_err}), 400
+
+    expected_hash = str(pending.get("otp_hash") or "")
+    provided_hash = _hash_otp(str(pending.get("nonce") or ""), email, otp_code, "recovery")
+    if not hmac.compare_digest(expected_hash, provided_hash):
+        attempts = int(pending.get("attempts") or 0) + 1
+        if attempts >= MFA_OTP_MAX_ATTEMPTS:
+            session.pop("pending_recovery_otp", None)
+            record_audit_log(
+                "ACCOUNT_RECOVERY_OTP_LOCKED",
+                "Security",
+                f"Recovery challenge invalidated for {email} after {attempts} incorrect OTP attempts from IP {ip_addr}.",
+                severity="critical",
+                actor=actor_info,
+            )
+            return jsonify({"error": "Too many invalid recovery codes. Please request a new code.", "restart": True}), 429
+        pending["attempts"] = attempts
+        session["pending_recovery_otp"] = pending
+        session.modified = True
+        rem = MFA_OTP_MAX_ATTEMPTS - attempts
+        return jsonify({"error": f"Invalid recovery code ({rem} attempt(s) remaining)."}), 401
+
+    try:
+        supabase_repository.update_password(user_id, new_password)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    except RepositoryConfigurationError as error:
+        return jsonify({"error": str(error), "configured": False}), 503
+    except Exception:
+        app.logger.exception("Password reset failed during account recovery")
+        return jsonify({"error": "Could not update password right now. Please try again."}), 502
+
+    # Unlock profile & clear all failed login attempts immediately
+    _clear_login_attempts(email)
+    session.pop("pending_recovery_otp", None)
+    session.pop("pending_mfa", None)
+    session.modified = True
+
+    record_audit_log(
+        "ACCOUNT_RECOVERED_PASSWORD_RESET",
+        "Security",
+        f"Official {actor_info['full_name']} ({email}) recovered & unlocked profile via Email OTP and updated password from IP {ip_addr}.",
+        severity="info",
+        actor=actor_info,
+    )
+
+    def _notify_recovery_done():
+        try:
+            _send_gmail_notification(
+                email,
+                "[SmartBarangay] Account Unlocked & Password Updated",
+                (
+                    f"Hello {actor_info['full_name']},\n\n"
+                    f"Your SmartBarangay official account ({email}) has been unlocked and your password was successfully updated on {manila_now().strftime('%B %d, %Y %I:%M %p PHT')} (IP: {ip_addr}).\n\n"
+                    f"You can now sign in with your new password (an Email OTP will be sent for MFA verification).\n"
+                    f"If you did not perform this action, contact the Barangay Captain immediately."
+                ),
+                resident_name=actor_info["full_name"],
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=_notify_recovery_done, daemon=True).start()
+
+    return jsonify({
+        "ok": True,
+        "email": email,
+        "unlocked": True,
+        "message": "Your account has been unlocked and your password has been updated! You can now log in with your new password.",
     })
 
 
