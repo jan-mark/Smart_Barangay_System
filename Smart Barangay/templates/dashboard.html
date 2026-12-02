@@ -4004,13 +4004,16 @@
             } else if (docType === 'Certificate of Indigency') {
                 if (matchedResident && (matchedResident.is_4ps || matchedResident.is_solo_parent || matchedResident.is_pwd || Number(matchedResident.age) >= 60)) {
                     suppState = 'green';
-                    suppDetail = `Verified eligible social sector in DB (${matchedResident.sector || 'Priority Sector'}).`;
+                    suppDetail = `Verified eligible social sector in DB (${matchedResident.sector || 'Priority Sector'}). Present Valid ID / School ID upon claim.`;
+                } else if (matchedResident && String(matchedResident.status || '').trim().toLowerCase() === 'verified') {
+                    suppState = 'green';
+                    suppDetail = 'Verified Barangay Resident in DB. Present Valid ID / School ID upon claim.';
                 } else if (matchedResident) {
                     suppState = 'yellow';
-                    suppDetail = 'Purok Indigency Endorsement / DSWD referral not yet attached.';
+                    suppDetail = `Resident profile status is "${matchedResident.status || 'Pending'}". Admin verification & Valid ID / School ID required.`;
                 } else {
                     suppState = 'red';
-                    suppDetail = 'Unregistered resident and no supporting indigency document attached.';
+                    suppDetail = 'Unregistered resident and no supporting Valid ID / indigency document attached.';
                 }
             } else if (docType === 'Business Clearance') {
                 if (docRecord.business_name) {
@@ -10525,7 +10528,7 @@
                 // 6. Pending Resident Verifications (Admins only)
                 if (allowResVerify && Array.isArray(residentsList)) {
                     residentsList.forEach((res) => {
-                        if (String(res.status || '').trim() !== 'Pending') return;
+                        if (String(res.status || '').trim().toLowerCase() !== 'pending') return;
                         const ts = res.created_at || res.resident_since;
                         items.push({
                             key: `resident:${res.id}:pending`,
@@ -10687,7 +10690,6 @@
         document.addEventListener('click', (event) => { if (!event.target.closest('.notification-wrap')) { announcementPopover.hidden = true; notificationButton.setAttribute('aria-expanded', 'false'); } });
         document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { announcementPopover.hidden = true; notificationButton.setAttribute('aria-expanded', 'false'); } });
         loadNotifications();
-        window.setInterval(loadNotifications, 60 * 1000);
 
         document.querySelector('[data-action="signal"]')?.addEventListener('click', (event) => showToast(`Current weather status: ${event.currentTarget.dataset.weatherState || 'Loading weather...'}`));
         refreshWeather();

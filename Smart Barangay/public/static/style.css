@@ -2678,6 +2678,10 @@ button {
     transform-origin: top center;
 }
 
+.notification span[hidden] {
+    display: none !important;
+}
+
 .notification span {
     position: absolute;
     top: 2px;
