@@ -2682,6 +2682,23 @@ button {
     display: none !important;
 }
 
+/* Clear visible keyboard focus indicator across all interactive controls */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+.sidebar .nav-item:focus-visible {
+    outline: 2px solid #93C5FD;
+    outline-offset: -2px;
+    background: rgba(255, 255, 255, 0.14);
+}
+
 .notification span {
     position: absolute;
     top: 2px;

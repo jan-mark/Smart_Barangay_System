@@ -2903,13 +2903,23 @@
         const sbConfirmYesBtn = document.querySelector('#sb-confirm-yes');
         const sbConfirmNoBtn = document.querySelector('#sb-confirm-no');
         let sbConfirmResolver = null;
+        let sbConfirmPrevFocus = null;
 
         const resolveConfirmModal = (answer) => {
             if (sbConfirmModal) sbConfirmModal.hidden = true;
+            const prevEl = sbConfirmPrevFocus;
+            sbConfirmPrevFocus = null;
             if (typeof sbConfirmResolver === 'function') {
                 const fn = sbConfirmResolver;
                 sbConfirmResolver = null;
                 fn(Boolean(answer));
+            }
+            if (prevEl && typeof prevEl.focus === 'function' && document.contains(prevEl) && prevEl.offsetParent !== null) {
+                window.setTimeout(() => {
+                    try {
+                        if (!document.querySelector('.modal:not([hidden])')) prevEl.focus();
+                    } catch {}
+                }, 30);
             }
         };
 
@@ -2919,9 +2929,31 @@
             if (event.target === sbConfirmModal) resolveConfirmModal(false);
         });
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && sbConfirmModal && !sbConfirmModal.hidden) {
+            if (!sbConfirmModal || sbConfirmModal.hidden) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
                 event.stopImmediatePropagation();
                 resolveConfirmModal(false);
+                return;
+            }
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (document.activeElement === sbConfirmNoBtn) {
+                    resolveConfirmModal(false);
+                } else {
+                    resolveConfirmModal(true);
+                }
+                return;
+            }
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Tab') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (document.activeElement === sbConfirmYesBtn) {
+                    sbConfirmNoBtn?.focus();
+                } else {
+                    sbConfirmYesBtn?.focus();
+                }
             }
         }, true);
 
@@ -2935,6 +2967,7 @@
         } = {}) => {
             if (!sbConfirmModal) return Promise.resolve(true);
             if (sbConfirmResolver) resolveConfirmModal(false);
+            sbConfirmPrevFocus = document.activeElement;
             if (sbConfirmTitle) sbConfirmTitle.textContent = title;
             if (sbConfirmMessage) sbConfirmMessage.textContent = message;
             if (sbConfirmYesBtn) {
@@ -11992,6 +12025,301 @@
                 loadPageData(activeSection);
             }
         });
+
+        // ====================================================================
+        // System-Wide Keyboard Navigation & Action Controller
+        // (Enter to proceed/confirm, Escape to close/cancel, Tab focus trap,
+        //  Arrow keys on menus/tabs, "/" to jump to search, Ctrl+Enter in textareas)
+        // ====================================================================
+        (() => {
+            const isVis = (el) => {
+                if (!el || el.hidden) return false;
+                if (el.closest('[hidden]')) return false;
+                const st = window.getComputedStyle(el);
+                if (st.display === 'none' || st.visibility === 'hidden') return false;
+                return el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0;
+            };
+
+            const getFocusables = (root) => {
+                if (!root) return [];
+                return Array.from(
+                    root.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+                ).filter((el) => isVis(el));
+            };
+
+            const getTopmostModal = () => {
+                const timeoutModal = document.querySelector('#session-timeout-modal');
+                if (timeoutModal && !timeoutModal.hidden && isVis(timeoutModal)) return timeoutModal;
+                const openModals = Array.from(document.querySelectorAll('.modal:not([hidden])'))
+                    .filter((m) => m.id !== 'sb-confirm-modal' && isVis(m));
+                if (!openModals.length) return null;
+                openModals.sort((a, b) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b).zIndex) || 0));
+                return openModals[openModals.length - 1];
+            };
+
+            const closeModalCleanly = (modalEl) => {
+                if (!modalEl || modalEl.id === 'session-timeout-modal') return;
+                const closeBtn = modalEl.querySelector('.modal-close, .status-close-btn, .resident-modal-cancel, .official-cancel-btn, .res-view-close, .family-modal-close, [data-close-modal]');
+                if (closeBtn && isVis(closeBtn)) {
+                    closeBtn.click();
+                } else {
+                    modalEl.hidden = true;
+                }
+            };
+
+            const findPrimaryProceedBtn = (modalEl) => {
+                if (!modalEl) return null;
+                if (modalEl.id === 'session-timeout-modal') {
+                    return modalEl.querySelector('#session-timeout-stay-btn');
+                }
+                if (modalEl.id === 'official-modal') {
+                    const otpPanel = modalEl.querySelector('#official-otp-panel');
+                    if (otpPanel && !otpPanel.hidden && isVis(otpPanel)) {
+                        return otpPanel.querySelector('#official-otp-verify-btn');
+                    }
+                    return modalEl.querySelector('#official-submit-btn');
+                }
+                if (modalEl.id === 'status-modal') {
+                    const docPanel = modalEl.querySelector('#document-verify-panel');
+                    if (docPanel && isVis(docPanel)) {
+                        const s1 = modalEl.querySelector('#doc-step1-panel');
+                        const s2 = modalEl.querySelector('#doc-step2-payment-panel');
+                        const s3 = modalEl.querySelector('#doc-step3-released-panel');
+                        if (s1 && isVis(s1)) return s1.querySelector('#doc-proceed-next-btn');
+                        if (s2 && isVis(s2)) return s2.querySelector('#doc-approve-paid-btn');
+                        if (s3 && isVis(s3)) return s3.querySelector('.primary-button.status-close-btn');
+                    }
+                }
+                const submitBtn = Array.from(modalEl.querySelectorAll('button[type="submit"], button.primary-button'))
+                    .find((b) => isVis(b) && !b.disabled);
+                return submitBtn || null;
+            };
+
+            // Automatically focus the first usable field or action button whenever any modal opens
+            const focusModalInitial = (modalEl) => {
+                window.setTimeout(() => {
+                    if (!modalEl || modalEl.hidden || !isVis(modalEl)) return;
+                    if (modalEl.contains(document.activeElement) && document.activeElement !== document.body) return;
+                    const firstInput = Array.from(
+                        modalEl.querySelectorAll('input:not([disabled]):not([type="hidden"]):not([readonly]), select:not([disabled]), textarea:not([disabled])')
+                    ).find((el) => isVis(el));
+                    if (firstInput) {
+                        firstInput.focus();
+                        return;
+                    }
+                    const primary = findPrimaryProceedBtn(modalEl);
+                    if (primary && !primary.disabled && isVis(primary)) {
+                        primary.focus();
+                        return;
+                    }
+                    const focusables = getFocusables(modalEl);
+                    if (focusables.length) focusables[0].focus();
+                }, 45);
+            };
+
+            const modalObserver = new MutationObserver((mutations) => {
+                mutations.forEach((m) => {
+                    if (m.type === 'attributes' && m.attributeName === 'hidden') {
+                        const target = m.target;
+                        if (target.classList?.contains('modal') && target.id !== 'sb-confirm-modal' && !target.hidden) {
+                            focusModalInitial(target);
+                        }
+                    }
+                });
+            });
+            document.querySelectorAll('.modal').forEach((m) => {
+                if (m.id !== 'sb-confirm-modal') {
+                    modalObserver.observe(m, { attributes: true, attributeFilter: ['hidden'] });
+                }
+            });
+
+            document.addEventListener('keydown', (event) => {
+                // Let the confirmation modal's own capture handler take priority when open
+                if (sbConfirmModal && !sbConfirmModal.hidden) return;
+
+                const activeEl = document.activeElement;
+                const tag = activeEl ? activeEl.tagName.toUpperCase() : '';
+                const isTextArea = tag === 'TEXTAREA';
+                const isInputLike = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activeEl?.isContentEditable;
+                const topModal = getTopmostModal();
+
+                // 1. Ctrl+Enter / Cmd+Enter submits any active form or proceeds in the open modal (even from a textarea)
+                if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                    const enclosingForm = activeEl?.closest('form');
+                    if (enclosingForm && isVis(enclosingForm)) {
+                        event.preventDefault();
+                        if (typeof enclosingForm.requestSubmit === 'function') enclosingForm.requestSubmit();
+                        return;
+                    }
+                    if (topModal) {
+                        const primary = findPrimaryProceedBtn(topModal);
+                        if (primary && !primary.disabled && isVis(primary)) {
+                            event.preventDefault();
+                            primary.click();
+                            return;
+                        }
+                    }
+                }
+
+                // 2. When a modal is open: Escape closes, Tab traps focus, Enter proceeds/submits
+                if (topModal) {
+                    if (event.key === 'Escape') {
+                        if (topModal.id === 'session-timeout-modal') return;
+                        event.preventDefault();
+                        closeModalCleanly(topModal);
+                        return;
+                    }
+
+                    if (event.key === 'Tab') {
+                        const focusables = getFocusables(topModal);
+                        if (focusables.length) {
+                            const first = focusables[0];
+                            const last = focusables[focusables.length - 1];
+                            if (event.shiftKey) {
+                                if (!topModal.contains(activeEl) || activeEl === first) {
+                                    event.preventDefault();
+                                    last.focus();
+                                }
+                            } else if (!topModal.contains(activeEl) || activeEl === last) {
+                                event.preventDefault();
+                                first.focus();
+                            }
+                        }
+                        return;
+                    }
+
+                    if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                        if (isTextArea) return;
+                        // Allow native activation when focus is explicitly on a button or link
+                        if (tag === 'BUTTON' || tag === 'A') return;
+
+                        // Session timeout modal: Enter stays logged in
+                        if (topModal.id === 'session-timeout-modal') {
+                            event.preventDefault();
+                            topModal.querySelector('#session-timeout-stay-btn')?.click();
+                            return;
+                        }
+
+                        // Official Registration OTP panel: Enter verifies & registers
+                        if (topModal.id === 'official-modal') {
+                            const otpPanel = topModal.querySelector('#official-otp-panel');
+                            if (otpPanel && !otpPanel.hidden && isVis(otpPanel)) {
+                                const verifyBtn = otpPanel.querySelector('#official-otp-verify-btn');
+                                if (verifyBtn && !verifyBtn.disabled) {
+                                    event.preventDefault();
+                                    verifyBtn.click();
+                                }
+                                return;
+                            }
+                        }
+
+                        // Document Verification Wizard (Steps 1, 2, 3): Enter proceeds to next step / confirms
+                        if (topModal.id === 'status-modal') {
+                            const docPanel = topModal.querySelector('#document-verify-panel');
+                            if (docPanel && isVis(docPanel)) {
+                                const primary = findPrimaryProceedBtn(topModal);
+                                if (primary && !primary.disabled && isVis(primary)) {
+                                    event.preventDefault();
+                                    primary.click();
+                                }
+                                return;
+                            }
+                        }
+
+                        // Inside any modal form: pressing Enter on a <select> submits the form too
+                        // (Skip walk-in resident search input so picking a resident isn't disrupted)
+                        if (tag === 'SELECT') {
+                            const enclosingForm = activeEl?.closest('form');
+                            if (enclosingForm && topModal.contains(enclosingForm)) {
+                                event.preventDefault();
+                                if (typeof enclosingForm.requestSubmit === 'function') enclosingForm.requestSubmit();
+                                return;
+                            }
+                        }
+
+                        // If focus is on the modal backdrop/body (not an input), Enter triggers the primary proceed button
+                        if (!isInputLike) {
+                            const primary = findPrimaryProceedBtn(topModal);
+                            if (primary && !primary.disabled && isVis(primary)) {
+                                event.preventDefault();
+                                primary.click();
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // 3. No modal open: global page keyboard ergonomics
+                if (event.key === 'Escape') {
+                    const profMenu = document.querySelector('.profile-menu.visible');
+                    if (profMenu) {
+                        profMenu.classList.remove('visible');
+                        document.querySelector('.profile')?.setAttribute('aria-expanded', 'false');
+                    }
+                    const notifPop = document.querySelector('#announcement-popover');
+                    if (notifPop && !notifPop.hidden) {
+                        notifPop.hidden = true;
+                        document.querySelector('.notification')?.setAttribute('aria-expanded', 'false');
+                    }
+                    const syncPop = document.querySelector('#sync-popover');
+                    if (syncPop && !syncPop.hidden) syncPop.hidden = true;
+                    const side = document.querySelector('.sidebar.open');
+                    if (side) side.classList.remove('open');
+                    return;
+                }
+
+                // "/" focuses the active section's search bar
+                if (event.key === '/' && !isInputLike && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                    const visibleSearch = Array.from(
+                        document.querySelectorAll('.page-content input[type="search"], .page-content input[placeholder*="Search" i], .page-content input[data-search]')
+                    ).find((el) => isVis(el));
+                    if (visibleSearch) {
+                        event.preventDefault();
+                        visibleSearch.focus();
+                        visibleSearch.select?.();
+                    }
+                    return;
+                }
+
+                // ArrowUp / ArrowDown in sidebar navigation
+                if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && activeEl?.closest('.sidebar .main-nav')) {
+                    const navItems = Array.from(document.querySelectorAll('.sidebar .main-nav .nav-item')).filter((el) => isVis(el));
+                    const idx = navItems.indexOf(activeEl);
+                    if (idx !== -1 && navItems.length > 1) {
+                        event.preventDefault();
+                        const nextIdx = event.key === 'ArrowDown'
+                            ? (idx + 1) % navItems.length
+                            : (idx - 1 + navItems.length) % navItems.length;
+                        navItems[nextIdx].focus();
+                    }
+                    return;
+                }
+
+                // ArrowLeft / ArrowRight on horizontal tab bars
+                if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !isInputLike) {
+                    const tabBar = activeEl?.closest('.filter-tabs, .ann-tabs, .notif-filter-tabs, .fs-tabs, .sec-tabs, .settings-tabs');
+                    if (tabBar) {
+                        const tabs = Array.from(tabBar.querySelectorAll('button')).filter((el) => isVis(el) && !el.disabled);
+                        const idx = tabs.indexOf(activeEl);
+                        if (idx !== -1 && tabs.length > 1) {
+                            event.preventDefault();
+                            const nextIdx = event.key === 'ArrowRight'
+                                ? (idx + 1) % tabs.length
+                                : (idx - 1 + tabs.length) % tabs.length;
+                            tabs[nextIdx].focus();
+                            tabs[nextIdx].click();
+                        }
+                        return;
+                    }
+                }
+
+                // Universal Enter / Space activation for clickable [role="button"] elements
+                if ((event.key === 'Enter' || event.key === ' ') && activeEl?.getAttribute('role') === 'button' && tag !== 'BUTTON' && tag !== 'A' && !isInputLike) {
+                    event.preventDefault();
+                    activeEl.click();
+                }
+            });
+        })();
     </script>
 </body> 
 </html>

@@ -992,6 +992,35 @@
                 }
             } catch {}
         })();
+
+        // 9. Keyboard navigation on Login / MFA OTP / Account Recovery
+        (() => {
+            const emailEl = document.getElementById('email');
+            if (emailEl && emailEl.offsetParent !== null) {
+                window.setTimeout(() => {
+                    if (!document.activeElement || document.activeElement === document.body) {
+                        emailEl.focus();
+                    }
+                }, 60);
+            }
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') {
+                    const mfaFormEl = document.getElementById('mfa-form');
+                    const rec1 = document.getElementById('recovery-email-form');
+                    const rec2 = document.getElementById('recovery-reset-form');
+                    if (mfaFormEl && mfaFormEl.style.display !== 'none') {
+                        event.preventDefault();
+                        document.getElementById('mfa-back-btn')?.click();
+                    } else if (rec2 && rec2.style.display !== 'none') {
+                        event.preventDefault();
+                        document.getElementById('recovery-reset-back-btn')?.click();
+                    } else if (rec1 && rec1.style.display !== 'none') {
+                        event.preventDefault();
+                        document.getElementById('recovery-email-back-btn')?.click();
+                    }
+                }
+            });
+        })();
     </script>
 </body>
 </html>
