@@ -1,8 +1,13 @@
 
 import os
 import csv
+import hashlib
+import hmac
 import io
 import re
+import secrets
+import socket
+import time
 from datetime import date, datetime, timedelta
 from functools import wraps
 from urllib.parse import urlencode
@@ -18,13 +23,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from flask import Flask
 
-app = Flask(__name__)
-
-@app.route("/")
-def home():
-    return "System is running!"
 from supabase_repository import (
     RepositoryConfigurationError,
     RepositoryConflictError,
@@ -38,19 +37,34 @@ from offline_sync_store import OfflineSyncStore
 from time_utils import manila_now, manila_today
 
 
+def _resolve_app_secret_key() -> str:
+    explicit = str(os.getenv("FLASK_SECRET_KEY") or "").strip()
+    if explicit:
+        return explicit
+    service_key = str(os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    if service_key:
+        return hmac.new(b"smartbarangay-session-secret-v1", service_key.encode("utf-8"), hashlib.sha256).hexdigest()
+    return "change-this-development-secret"
+
+
 app = Flask(__name__, static_folder="public/static", static_url_path="/static")
-app.secret_key = os.getenv("FLASK_SECRET_KEY") or "change-this-development-secret"
+app.secret_key = _resolve_app_secret_key()
+_is_https_env = bool(os.getenv("VERCEL")) or os.getenv("FLASK_SESSION_SECURE", "false").lower() == "true"
 app.config.update(
     TEMPLATES_AUTO_RELOAD=True,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.getenv("FLASK_SESSION_SECURE", "false").lower() == "true",
+    SESSION_COOKIE_SECURE=_is_https_env,
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
 
 @app.after_request
-def add_no_cache_headers(response):
+def add_security_and_cache_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
     if response.content_type.startswith(("text/html", "text/css", "application/javascript")):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
@@ -576,6 +590,193 @@ def _send_security_alert_email_async(subject: str, body: str) -> None:
     threading.Thread(target=_worker, daemon=True).start()
 
 
+# ============================================================================
+# MFA (Email OTP), Real Email Verification & Strong Password Validation
+# ============================================================================
+MFA_LOGIN_OTP_TTL_SECONDS = 300       # 5 minutes
+MFA_REGISTER_OTP_TTL_SECONDS = 600    # 10 minutes
+MFA_OTP_MAX_ATTEMPTS = 5
+MFA_RESEND_COOLDOWN_SECONDS = 30
+
+_EMAIL_SYNTAX_RE = re.compile(
+    r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+    r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$"
+)
+_BLOCKED_EMAIL_DOMAINS = {
+    "example.com", "example.org", "example.net", "test.com", "fake.com",
+    "invalid", "invalid.com", "localhost", "localhost.localdomain",
+    "mailinator.com", "guerrillamail.com", "guerrillamail.org", "guerrillamail.net",
+    "tempmail.com", "temp-mail.org", "temp-mail.io", "10minutemail.com", "10minutemail.net",
+    "yopmail.com", "yopmail.fr", "yopmail.net", "sharklasers.com", "throwawaymail.com",
+    "trashmail.com", "trashmail.net", "getnada.com", "dispostable.com", "maildrop.cc",
+    "fakeinbox.com", "mohmal.com", "emailondeck.com", "burnermail.io", "mailnesia.com",
+    "mintemail.com", "spamgourmet.com", "getairmail.com", "mytemp.email",
+}
+_TYPO_EMAIL_DOMAINS = {
+    "gmal.com": "gmail.com",
+    "gmial.com": "gmail.com",
+    "gamil.com": "gmail.com",
+    "gnail.com": "gmail.com",
+    "gmaill.com": "gmail.com",
+    "gmail.con": "gmail.com",
+    "gmail.cm": "gmail.com",
+    "gmail.co": "gmail.com",
+    "yahooo.com": "yahoo.com",
+    "yaho.com": "yahoo.com",
+    "yahoo.con": "yahoo.com",
+    "outlok.com": "outlook.com",
+    "hotmial.com": "hotmail.com",
+}
+
+
+def _validate_strong_password(raw_password: str) -> str | None:
+    pw = str(raw_password or "")
+    if (
+        len(pw) < 8
+        or not re.search(r"[A-Z]", pw)
+        or not re.search(r"[a-z]", pw)
+        or not re.search(r"[0-9]", pw)
+        or not re.search(r"[^A-Za-z0-9]", pw)
+    ):
+        return "Password must be at least 8 characters and include uppercase, lowercase, number, and special character."
+    return None
+
+
+def _validate_real_email(raw_email: str) -> tuple[bool, str]:
+    email = str(raw_email or "").strip().lower()
+    if not email or len(email) > 254 or ".." in email:
+        return False, "Please enter a valid email address."
+    if not _EMAIL_SYNTAX_RE.match(email):
+        return False, "Invalid email address format. Please enter a real email address."
+    local_part, _, domain = email.partition("@")
+    if not local_part or local_part.startswith(".") or local_part.endswith("."):
+        return False, "Invalid email address format. Please enter a real email address."
+    if domain in _TYPO_EMAIL_DOMAINS:
+        return False, f"Invalid email domain '{domain}'. Did you mean '@{_TYPO_EMAIL_DOMAINS[domain]}'?"
+    if domain in _BLOCKED_EMAIL_DOMAINS or domain.endswith((".local", ".localhost", ".invalid", ".test", ".example")):
+        return False, "Disposable or fake email domains are not allowed. Please use a real, active email address."
+
+    # Verify the email domain actually exists and can receive mail (DNS MX / A via DoH with socket fallback)
+    try:
+        resp = httpx.get(
+            "https://dns.google/resolve",
+            params={"name": domain, "type": "MX"},
+            timeout=3.5,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            dns_status = int(data.get("Status") or 0)
+            answers = data.get("Answer") or []
+            if dns_status == 3:
+                return False, f"The email domain '{domain}' does not exist. Please enter a real, active email address."
+            if dns_status == 0 and any(a.get("data") for a in answers):
+                return True, ""
+            # Fallback to A record check if MX is empty
+            a_resp = httpx.get(
+                "https://dns.google/resolve",
+                params={"name": domain, "type": "A"},
+                timeout=3.0,
+            )
+            if a_resp.status_code == 200:
+                a_data = a_resp.json()
+                if int(a_data.get("Status") or 0) == 0 and (a_data.get("Answer") or []):
+                    return True, ""
+                return False, f"The email domain '{domain}' cannot receive emails. Please enter a real, active email address."
+    except Exception:
+        # Offline / DoH unreachable fallback: check system DNS resolver
+        try:
+            socket.getaddrinfo(domain, None)
+        except socket.gaierror:
+            return False, f"The email domain '{domain}' could not be verified. Please enter a real, active email address."
+        except Exception:
+            pass
+
+    return True, ""
+
+
+def _generate_otp_code() -> str:
+    return f"{secrets.randbelow(900000) + 100000:06d}"
+
+
+def _hash_otp(nonce: str, email: str, otp_code: str, purpose: str) -> str:
+    key = str(app.secret_key or "smartbarangay").encode("utf-8")
+    msg = f"{purpose}:{nonce}:{email.strip().lower()}:{otp_code.strip()}".encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def _mask_email(email: str) -> str:
+    clean = str(email or "").strip()
+    local, sep, domain = clean.partition("@")
+    if not sep:
+        return clean
+    if len(local) <= 2:
+        masked_local = local[:1] + "***"
+    else:
+        masked_local = local[:2] + ("*" * min(6, max(3, len(local) - 3))) + local[-1:]
+    return f"{masked_local}@{domain}"
+
+
+def _compact_session_user(user: dict) -> dict:
+    """Keep session cookie well under 4KB (trim huge base64 avatars while in pending MFA)."""
+    compact = {
+        "id": user.get("id"),
+        "email": user.get("email"),
+        "role": user.get("role"),
+        "full_name": user.get("full_name", ""),
+        "department": user.get("department"),
+        "position": user.get("position"),
+        "phone": user.get("phone"),
+    }
+    avatar = user.get("avatar_url")
+    if avatar and len(str(avatar)) <= 500:
+        compact["avatar_url"] = avatar
+    return compact
+
+
+def _send_login_otp_email(email: str, full_name: str, otp_code: str, ip_addr: str) -> dict:
+    brgy_cfg = get_barangay_settings()
+    brgy_name = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+    brgy_city = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+    now_str = manila_now().strftime("%B %d, %Y %I:%M %p PHT")
+    subject = f"[SmartBarangay] Your Login Verification Code: {otp_code}"
+    body = (
+        f"Hello {full_name or 'Barangay Official'},\n\n"
+        f"A sign-in attempt was made to your SmartBarangay Officials Portal account ({email}).\n\n"
+        f"YOUR ONE-TIME VERIFICATION CODE (OTP):\n"
+        f"    {otp_code}\n\n"
+        f"• Valid for: 5 minutes\n"
+        f"• Time: {now_str}\n"
+        f"• IP Address: {ip_addr}\n\n"
+        f"Enter this 6-digit code on the login page to complete your sign-in.\n"
+        f"If you did not attempt to log in, DO NOT share this code and change your password immediately.\n\n"
+        f"SmartBarangay Security Team\n"
+        f"{brgy_name}, {brgy_city}"
+    )
+    return _send_gmail_notification(email, subject, body, resident_name=full_name or "Barangay Official")
+
+
+def _send_registration_otp_email(email: str, full_name: str, position: str, otp_code: str) -> dict:
+    brgy_cfg = get_barangay_settings()
+    brgy_name = str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"])
+    brgy_city = str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"])
+    now_str = manila_now().strftime("%B %d, %Y %I:%M %p PHT")
+    subject = f"[SmartBarangay] Verify Your Email Address — Code: {otp_code}"
+    body = (
+        f"Hello {full_name or 'Barangay Official'},\n\n"
+        f"You are being registered as a Barangay Official ({position or 'Barangay Official'}) on the SmartBarangay Portal for {brgy_name}, {brgy_city}.\n\n"
+        f"EMAIL VERIFICATION CODE (OTP):\n"
+        f"    {otp_code}\n\n"
+        f"• Registered Email: {email}\n"
+        f"• Valid for: 10 minutes\n"
+        f"• Requested At: {now_str}\n\n"
+        f"Please provide this 6-digit code to the Barangay Administrator to verify that this is a real, active email address and activate your official account.\n\n"
+        f"SmartBarangay Security Team\n"
+        f"{brgy_name}, {brgy_city}"
+    )
+    return _send_gmail_notification(email, subject, body, resident_name=full_name or "Barangay Official")
+
+
 @app.get("/login")
 def login():
     if current_user():
@@ -631,17 +832,55 @@ def login_api():
             return jsonify({
                 "error": "This official account has been deactivated because you are no longer serving as a barangay official. Please contact the Barangay Captain for assistance."
             }), 403
-        _clear_login_attempts(email)
-        session["user"] = user
-        session.permanent = True
+
+        target_email = str(user.get("email") or email).strip().lower()
+        otp_code = _generate_otp_code()
+        email_result = _send_login_otp_email(
+            target_email,
+            str(user.get("full_name") or target_email),
+            otp_code,
+            ip_addr,
+        )
+        if not email_result.get("smtp_delivered"):
+            smtp_err = email_result.get("smtp_error") or "Email OTP service (SMTP) is not configured or unavailable."
+            record_audit_log(
+                "LOGIN_OTP_DELIVERY_FAILED",
+                "Security",
+                f"Could not deliver login OTP to {target_email}: {smtp_err}",
+                severity="warning",
+                actor=user,
+            )
+            return jsonify({
+                "error": f"Unable to send login OTP to your registered email ({_mask_email(target_email)}): {smtp_err}"
+            }), 503
+
+        now_ts = int(time.time())
+        nonce = secrets.token_hex(16)
+        session.pop("user", None)
+        session["pending_mfa"] = {
+            "nonce": nonce,
+            "email": target_email,
+            "otp_hash": _hash_otp(nonce, target_email, otp_code, "login"),
+            "expires_at": now_ts + MFA_LOGIN_OTP_TTL_SECONDS,
+            "last_sent_at": now_ts,
+            "attempts": 0,
+            "user": _compact_session_user(user),
+        }
+        session.modified = True
         record_audit_log(
-            "LOGIN_SUCCESS",
+            "LOGIN_OTP_SENT",
             "Auth",
-            f"Successful sign-in by {user.get('full_name') or email} ({user.get('position') or user.get('role')}) from IP {ip_addr}.",
+            f"Password verified for {user.get('full_name') or target_email}; 6-digit MFA OTP sent to {target_email} from IP {ip_addr}.",
             severity="info",
             actor=user,
         )
-        return jsonify({"data": user})
+        return jsonify({
+            "mfa_required": True,
+            "masked_email": _mask_email(target_email),
+            "expires_in": MFA_LOGIN_OTP_TTL_SECONDS,
+            "resend_cooldown": MFA_RESEND_COOLDOWN_SECONDS,
+            "message": f"A 6-digit verification code was sent to {_mask_email(target_email)}.",
+        })
     except RepositoryConfigurationError as error:
         return jsonify({"error": str(error), "configured": False}), 503
     except ValueError as error:
@@ -711,6 +950,128 @@ def login_api():
             actor={"email": email, "full_name": email, "role": "guest"},
         )
         return jsonify({"error": "Invalid email or password"}), 401
+
+
+@app.post("/api/login/verify-otp")
+def verify_login_otp_api():
+    payload = request.get_json(silent=True) or request.form
+    otp_code = re.sub(r"\s+", "", str(payload.get("otp") or payload.get("otp_code") or ""))
+    pending = session.get("pending_mfa")
+    ip_addr = _get_client_ip()
+
+    if not isinstance(pending, dict) or not pending.get("otp_hash") or not pending.get("email"):
+        return jsonify({"error": "Your login verification session has expired. Please sign in again.", "restart": True}), 401
+
+    email = str(pending.get("email") or "").strip().lower()
+    user = dict(pending.get("user") or {})
+    now_ts = int(time.time())
+
+    if now_ts > int(pending.get("expires_at") or 0):
+        session.pop("pending_mfa", None)
+        record_audit_log(
+            "LOGIN_OTP_EXPIRED",
+            "Security",
+            f"Expired login OTP submitted for {email} from IP {ip_addr}.",
+            severity="warning",
+            actor=user or {"email": email, "full_name": email, "role": "guest"},
+        )
+        return jsonify({"error": "Verification code has expired. Please request a new code or sign in again.", "expired": True}), 400
+
+    if not re.fullmatch(r"\d{6}", otp_code):
+        return jsonify({"error": "Please enter the 6-digit verification code sent to your email."}), 400
+
+    expected_hash = str(pending.get("otp_hash") or "")
+    provided_hash = _hash_otp(str(pending.get("nonce") or ""), email, otp_code, "login")
+    if not hmac.compare_digest(expected_hash, provided_hash):
+        attempts = int(pending.get("attempts") or 0) + 1
+        if attempts >= MFA_OTP_MAX_ATTEMPTS:
+            session.pop("pending_mfa", None)
+            record_audit_log(
+                "LOGIN_OTP_LOCKED",
+                "Security",
+                f"MFA challenge invalidated for {email} after {attempts} incorrect OTP attempts from IP {ip_addr}.",
+                severity="critical",
+                actor=user or {"email": email, "full_name": email, "role": "guest"},
+            )
+            return jsonify({
+                "error": "Too many invalid verification codes. Please sign in again to receive a new code.",
+                "restart": True,
+            }), 429
+        pending["attempts"] = attempts
+        session["pending_mfa"] = pending
+        session.modified = True
+        rem = MFA_OTP_MAX_ATTEMPTS - attempts
+        record_audit_log(
+            "LOGIN_OTP_FAILED",
+            "Security",
+            f"Invalid login OTP attempt #{attempts} for {email} from IP {ip_addr} ({rem} attempt(s) left).",
+            severity="warning",
+            actor=user or {"email": email, "full_name": email, "role": "guest"},
+        )
+        return jsonify({"error": f"Invalid verification code ({rem} attempt(s) remaining)."}), 401
+
+    # OTP verified! Complete sign-in and invalidate challenge (one-time use)
+    session.pop("pending_mfa", None)
+    _clear_login_attempts(email)
+    session["user"] = user
+    session.permanent = True
+    session.modified = True
+    record_audit_log(
+        "LOGIN_SUCCESS",
+        "Auth",
+        f"Successful MFA sign-in (Email OTP verified) by {user.get('full_name') or email} ({user.get('position') or user.get('role')}) from IP {ip_addr}.",
+        severity="info",
+        actor=user,
+    )
+    return jsonify({"data": user})
+
+
+@app.post("/api/login/resend-otp")
+def resend_login_otp_api():
+    pending = session.get("pending_mfa")
+    ip_addr = _get_client_ip()
+    if not isinstance(pending, dict) or not pending.get("email") or not pending.get("user"):
+        return jsonify({"error": "Your login session has expired. Please sign in again.", "restart": True}), 401
+
+    now_ts = int(time.time())
+    last_sent = int(pending.get("last_sent_at") or 0)
+    elapsed = now_ts - last_sent
+    if elapsed < MFA_RESEND_COOLDOWN_SECONDS:
+        wait_s = MFA_RESEND_COOLDOWN_SECONDS - elapsed
+        return jsonify({"error": f"Please wait {wait_s} second(s) before requesting a new code.", "retry_after": wait_s}), 429
+
+    email = str(pending["email"]).strip().lower()
+    user = dict(pending.get("user") or {})
+    otp_code = _generate_otp_code()
+    email_result = _send_login_otp_email(email, str(user.get("full_name") or email), otp_code, ip_addr)
+    if not email_result.get("smtp_delivered"):
+        smtp_err = email_result.get("smtp_error") or "Email OTP delivery failed."
+        return jsonify({"error": f"Could not resend verification code: {smtp_err}"}), 503
+
+    nonce = secrets.token_hex(16)
+    pending.update({
+        "nonce": nonce,
+        "otp_hash": _hash_otp(nonce, email, otp_code, "login"),
+        "expires_at": now_ts + MFA_LOGIN_OTP_TTL_SECONDS,
+        "last_sent_at": now_ts,
+        "attempts": 0,
+    })
+    session["pending_mfa"] = pending
+    session.modified = True
+    record_audit_log(
+        "LOGIN_OTP_RESENT",
+        "Auth",
+        f"Resent 6-digit MFA login OTP to {email} from IP {ip_addr}.",
+        severity="info",
+        actor=user,
+    )
+    return jsonify({
+        "ok": True,
+        "masked_email": _mask_email(email),
+        "expires_in": MFA_LOGIN_OTP_TTL_SECONDS,
+        "resend_cooldown": MFA_RESEND_COOLDOWN_SECONDS,
+        "message": f"A new 6-digit verification code was sent to {_mask_email(email)}.",
+    })
 
 
 @app.post("/api/logout")
@@ -1082,6 +1443,9 @@ def update_password():
     confirmation = str(payload.get("confirmation", ""))
     if password != confirmation:
         return jsonify({"error": "Passwords do not match"}), 400
+    pw_err = _validate_strong_password(password)
+    if pw_err:
+        return jsonify({"error": pw_err}), 400
     try:
         supabase_repository.update_password(current_user()["id"], password)
         record_audit_log("PASSWORD_CHANGED", "Security", "User updated account password.", severity="info")
@@ -5801,36 +6165,141 @@ def respond_concern_appointment(concern_id: int):
         return jsonify({"error": str(error)}), 502
 
 
+@app.post("/api/admin/register/send-otp")
+@module_required("Manage Officials")
+def send_register_official_otp():
+    payload = request.get_json(silent=True) or {}
+    required = ("email", "password", "full_name")
+    missing = [field for field in required if not str(payload.get(field) or "").strip()]
+    if missing:
+        return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
+
+    clean_email = str(payload.get("email") or "").strip().lower()
+    full_name = str(payload.get("full_name") or "").strip()
+    position = str(payload.get("position") or "").strip() or "Barangay Official"
+    requested_role = str(payload.get("role", "barangay_official")).strip().lower()
+    if requested_role not in ("admin", "barangay_official"):
+        return jsonify({"error": "Super Admin can register Barangay Officials and Barangay Secretary only."}), 400
+
+    pw_err = _validate_strong_password(str(payload.get("password") or ""))
+    if pw_err:
+        return jsonify({"error": pw_err}), 400
+
+    email_ok, email_err = _validate_real_email(clean_email)
+    if not email_ok:
+        return jsonify({"error": email_err}), 400
+
+    # Check if this email is already registered as an official (active or archived)
+    try:
+        for existing_off in supabase_repository.list_officials() or []:
+            if str(existing_off.get("email") or "").strip().lower() == clean_email:
+                if str(existing_off.get("status") or "Active").strip().lower() == "archived":
+                    return jsonify({"error": "This official is currently archived. Restore them in Settings → Archives."}), 400
+                return jsonify({"error": "An official with this email address is already registered."}), 400
+    except Exception:
+        pass
+
+    # Enforce resend cooldown if resending to the same email
+    now_ts = int(time.time())
+    prev = session.get("pending_official_reg_otp")
+    if isinstance(prev, dict) and prev.get("email") == clean_email:
+        elapsed = now_ts - int(prev.get("last_sent_at") or 0)
+        if elapsed < MFA_RESEND_COOLDOWN_SECONDS:
+            wait_s = MFA_RESEND_COOLDOWN_SECONDS - elapsed
+            return jsonify({"error": f"Please wait {wait_s} second(s) before resending the verification code.", "retry_after": wait_s}), 429
+
+    otp_code = _generate_otp_code()
+    email_result = _send_registration_otp_email(clean_email, full_name, position, otp_code)
+    if not email_result.get("smtp_delivered"):
+        smtp_err = email_result.get("smtp_error") or "Verification email could not be delivered."
+        return jsonify({
+            "error": f"Could not deliver verification code to {clean_email}. Make sure this is a real, active email address. ({smtp_err})"
+        }), 400
+
+    nonce = secrets.token_hex(16)
+    session["pending_official_reg_otp"] = {
+        "nonce": nonce,
+        "email": clean_email,
+        "otp_hash": _hash_otp(nonce, clean_email, otp_code, "register"),
+        "expires_at": now_ts + MFA_REGISTER_OTP_TTL_SECONDS,
+        "last_sent_at": now_ts,
+        "attempts": 0,
+    }
+    session.modified = True
+    record_audit_log(
+        "REGISTER_OFFICIAL_OTP_SENT",
+        "Officials",
+        f"Sent real-email verification OTP to {clean_email} for official registration ({full_name}).",
+        severity="info",
+    )
+    return jsonify({
+        "otp_sent": True,
+        "email": clean_email,
+        "masked_email": _mask_email(clean_email),
+        "expires_in": MFA_REGISTER_OTP_TTL_SECONDS,
+        "resend_cooldown": MFA_RESEND_COOLDOWN_SECONDS,
+        "message": f"A 6-digit verification code was sent to {clean_email}. Enter it below to verify this email and complete registration.",
+    })
+
+
 @app.post("/api/admin/register")
 @module_required("Manage Officials")
 def register_account():
     payload = request.get_json(silent=True) or {}
     required = ("email", "password", "full_name")
-    missing = [field for field in required if not payload.get(field)]
+    missing = [field for field in required if not str(payload.get(field) or "").strip()]
     if missing:
         return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
+
+    clean_email = str(payload["email"]).strip().lower()
+    email_ok, email_err = _validate_real_email(clean_email)
+    if not email_ok:
+        return jsonify({"error": email_err}), 400
+
     position = str(payload.get("position", "")).strip() or None
     requested_role = str(payload.get("role", "barangay_official")).strip().lower()
     if requested_role not in ("admin", "barangay_official"):
         return jsonify({"error": "Super Admin can register Barangay Officials and Barangay Secretary only."}), 400
     # Barangay Secretary receives Admin role; all other registered officials use barangay_official
     assigned_role = "admin" if (position and "secretary" in position.lower()) else requested_role
-    raw_password = str(payload.get("password") or "")
-    if (
-        len(raw_password) < 8
-        or not re.search(r"[A-Z]", raw_password)
-        or not re.search(r"[a-z]", raw_password)
-        or not re.search(r"[0-9]", raw_password)
-        or not re.search(r"[^A-Za-z0-9]", raw_password)
-    ):
-        return jsonify({"error": "Password must be at least 8 characters and include uppercase, lowercase, number, and special character."}), 400
+    pw_err = _validate_strong_password(str(payload.get("password") or ""))
+    if pw_err:
+        return jsonify({"error": pw_err}), 400
+
+    # Require verified Email OTP proving the official's email address is real and accessible
+    otp_code = re.sub(r"\s+", "", str(payload.get("otp_code") or payload.get("otp") or ""))
+    pending = session.get("pending_official_reg_otp")
+    if not isinstance(pending, dict) or not pending.get("otp_hash") or pending.get("email") != clean_email:
+        return jsonify({
+            "error": "Email verification required. Please send and verify the 6-digit code sent to this official's real email address first.",
+            "otp_required": True,
+        }), 400
+    if int(time.time()) > int(pending.get("expires_at") or 0):
+        session.pop("pending_official_reg_otp", None)
+        return jsonify({"error": "Email verification code has expired. Please request a new code.", "expired": True}), 400
+    if not re.fullmatch(r"\d{6}", otp_code):
+        return jsonify({"error": "Please enter the 6-digit verification code sent to the official's email."}), 400
+
+    expected_hash = str(pending.get("otp_hash") or "")
+    provided_hash = _hash_otp(str(pending.get("nonce") or ""), clean_email, otp_code, "register")
+    if not hmac.compare_digest(expected_hash, provided_hash):
+        attempts = int(pending.get("attempts") or 0) + 1
+        if attempts >= MFA_OTP_MAX_ATTEMPTS:
+            session.pop("pending_official_reg_otp", None)
+            return jsonify({"error": "Too many invalid verification codes. Please request a new verification code.", "restart": True}), 429
+        pending["attempts"] = attempts
+        session["pending_official_reg_otp"] = pending
+        session.modified = True
+        rem = MFA_OTP_MAX_ATTEMPTS - attempts
+        return jsonify({"error": f"Invalid email verification code ({rem} attempt(s) remaining)."}), 401
+
     department = str(payload.get("department", "")).strip() or None
     if department not in DEPARTMENT_CATEGORIES:
         department = "Social Services"
     phone = str(payload.get("phone", "")).strip() or None
     try:
         user = supabase_repository.register_account(
-            email=str(payload["email"]).strip().lower(),
+            email=clean_email,
             password=str(payload["password"]),
             full_name=str(payload["full_name"]).strip(),
             role=assigned_role,
@@ -5838,7 +6307,9 @@ def register_account():
             position=position,
             phone=phone,
         )
-        record_audit_log("REGISTER_OFFICIAL", "Officials", f"Registered official {payload['full_name']} ({position or assigned_role}, {payload['email']}).", severity="info")
+        session.pop("pending_official_reg_otp", None)
+        session.modified = True
+        record_audit_log("REGISTER_OFFICIAL", "Officials", f"Registered official {payload['full_name']} ({position or assigned_role}, {clean_email}) — real email verified via OTP.", severity="info")
         return jsonify({"data": user}), 201
     except ValueError as error:
         return jsonify({"error": str(error)}), 400

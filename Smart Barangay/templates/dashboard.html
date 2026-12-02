@@ -2716,8 +2716,8 @@
                             <option value="Population Collector"></option>
                         </datalist>
                     </label>
-                    <label>Email Address
-                        <input name="email" type="email" required placeholder="e.g. official@barangay.gov.ph" autocomplete="new-email">
+                    <label>Email Address <small style="font-weight:500;color:#1D4ED8;">(Real email required for OTP MFA)</small>
+                        <input name="email" type="email" required placeholder="e.g. official@gmail.com" autocomplete="new-email">
                     </label>
                     <label>Phone Number
                         <input name="phone" placeholder="e.g. 09171234567" autocomplete="off">
@@ -2748,9 +2748,43 @@
                 </div>
                 <div class="official-form-actions">
                     <button type="button" class="outline-button official-cancel-btn">Cancel</button>
-                    <button class="primary-button" type="submit" id="official-submit-btn">Register Official</button>
+                    <button class="primary-button" type="submit" id="official-submit-btn">Send Verification Code</button>
                 </div>
             </form>
+            <div id="official-otp-panel" hidden style="padding-top: 6px;">
+                <div style="display:flex;align-items:flex-start;gap:12px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:14px 16px;margin-bottom:16px;">
+                    <span style="width:36px;height:36px;border-radius:10px;background:#1D4ED8;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i data-lucide="mail-check" style="width:18px;height:18px;"></i>
+                    </span>
+                    <div style="font-size:13px;color:#1E3A8A;line-height:1.45;">
+                        <strong style="display:block;font-size:14px;margin-bottom:2px;">Verify Official's Real Email Address</strong>
+                        <span>We sent a 6-digit verification code to <strong id="official-otp-target-email">—</strong>. Enter the code from that inbox to prove it is a real, active email and complete registration.</span>
+                    </div>
+                </div>
+                <label style="display:block;margin-bottom:14px;">
+                    <span style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;font-weight:600;color:#0F172A;">
+                        <span>6-Digit Email Verification Code</span>
+                        <small id="official-otp-timer" style="color:#475569;font-weight:600;">10:00</small>
+                    </span>
+                    <input
+                        id="official-otp-input"
+                        type="text"
+                        inputmode="numeric"
+                        maxlength="6"
+                        autocomplete="one-time-code"
+                        placeholder="000000"
+                        style="width:100%;height:46px;border:1.5px solid #CBD5E1;border-radius:10px;text-align:center;font-size:20px;font-weight:700;letter-spacing:0.4em;color:#0F172A;background:#FFFFFF;"
+                    >
+                </label>
+                <div id="official-otp-error" hidden style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:12.5px;font-weight:500;"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
+                    <button type="button" class="outline-button" id="official-otp-back-btn">&larr; Edit Details</button>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="outline-button" id="official-otp-resend-btn">Resend Code</button>
+                        <button type="button" class="primary-button" id="official-otp-verify-btn">Verify &amp; Register Official</button>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
     <div class="modal" id="profile-modal" hidden><div class="modal-card"><div class="modal-heading"><div><h2>View Profile</h2><p>Update your personal information.</p></div><button type="button" class="modal-close profile-close" aria-label="Close profile"><i data-lucide="x"></i></button></div><form id="profile-form"><div class="profile-photo-editor"><div class="avatar profile-preview" id="profile-preview">KR</div><label class="outline-button">Change photo<input id="profile-photo" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div><label>Full name<input name="full_name" required></label><label>Position / designation<input name="position"></label><label>Phone number<input name="phone"></label><button class="primary-button" type="submit">Save profile</button></form></div></div>
@@ -10361,7 +10395,66 @@
             return 'Social Services';
         };
 
+        let pendingOfficialRegPayload = null;
+        let officialOtpExpiryTimer = null;
+        let officialOtpResendTimer = null;
+
+        const stopOfficialOtpTimers = () => {
+            if (officialOtpExpiryTimer) { clearInterval(officialOtpExpiryTimer); officialOtpExpiryTimer = null; }
+            if (officialOtpResendTimer) { clearInterval(officialOtpResendTimer); officialOtpResendTimer = null; }
+        };
+
+        const resetOfficialOtpStep = () => {
+            stopOfficialOtpTimers();
+            pendingOfficialRegPayload = null;
+            const otpPanel = document.querySelector('#official-otp-panel');
+            const otpErr = document.querySelector('#official-otp-error');
+            const otpInput = document.querySelector('#official-otp-input');
+            if (otpPanel) otpPanel.hidden = true;
+            if (officialForm) officialForm.hidden = false;
+            if (otpErr) { otpErr.hidden = true; otpErr.textContent = ''; }
+            if (otpInput) otpInput.value = '';
+        };
+
+        const startOfficialOtpTimers = (expiresIn = 600, cooldown = 30) => {
+            stopOfficialOtpTimers();
+            const timerEl = document.querySelector('#official-otp-timer');
+            const resendBtn = document.querySelector('#official-otp-resend-btn');
+            let remExp = Number(expiresIn) || 600;
+            const paintExp = () => {
+                if (!timerEl) return;
+                if (remExp <= 0) {
+                    timerEl.textContent = 'Expired';
+                    clearInterval(officialOtpExpiryTimer);
+                    officialOtpExpiryTimer = null;
+                    return;
+                }
+                const mm = String(Math.floor(remExp / 60)).padStart(2, '0');
+                const ss = String(remExp % 60).padStart(2, '0');
+                timerEl.textContent = `${mm}:${ss}`;
+            };
+            paintExp();
+            officialOtpExpiryTimer = setInterval(() => { remExp -= 1; paintExp(); }, 1000);
+
+            let remCd = Number(cooldown) || 30;
+            const paintCd = () => {
+                if (!resendBtn) return;
+                if (remCd <= 0) {
+                    resendBtn.disabled = false;
+                    resendBtn.textContent = 'Resend Code';
+                    clearInterval(officialOtpResendTimer);
+                    officialOtpResendTimer = null;
+                    return;
+                }
+                resendBtn.disabled = true;
+                resendBtn.textContent = `Resend (${remCd}s)`;
+            };
+            paintCd();
+            officialOtpResendTimer = setInterval(() => { remCd -= 1; paintCd(); }, 1000);
+        };
+
         const setOfficialModalMode = (official = null) => {
+            resetOfficialOtpStep();
             const isEdit = Boolean(official);
             const editIdEl = document.querySelector('#official-edit-id');
             const titleEl = document.querySelector('#official-modal-title');
@@ -10370,7 +10463,7 @@
             const emailInput = officialForm?.elements?.email;
             if (editIdEl) editIdEl.value = isEdit ? official.id : '';
             if (titleEl) titleEl.textContent = isEdit ? 'Edit Barangay Official' : 'Register Barangay Official';
-            if (submitEl) submitEl.textContent = isEdit ? 'Save Changes' : 'Register Official';
+            if (submitEl) submitEl.textContent = isEdit ? 'Save Changes' : 'Send Verification Code';
             document.querySelectorAll('#official-form .official-pw-field').forEach((el) => {
                 el.hidden = isEdit;
             });
@@ -10462,8 +10555,147 @@
             if (officialModal) officialModal.hidden = false;
             lucide.createIcons();
         });
-        document.querySelector('.official-close')?.addEventListener('click', () => { if (officialModal) officialModal.hidden = true; });
-        document.querySelector('.official-cancel-btn')?.addEventListener('click', () => { if (officialModal) officialModal.hidden = true; });
+        document.querySelector('.official-close')?.addEventListener('click', () => {
+            resetOfficialOtpStep();
+            if (officialModal) officialModal.hidden = true;
+        });
+        document.querySelector('.official-cancel-btn')?.addEventListener('click', () => {
+            resetOfficialOtpStep();
+            if (officialModal) officialModal.hidden = true;
+        });
+        document.querySelector('#official-otp-back-btn')?.addEventListener('click', () => {
+            stopOfficialOtpTimers();
+            const otpPanel = document.querySelector('#official-otp-panel');
+            const titleEl = document.querySelector('#official-modal-title');
+            if (otpPanel) otpPanel.hidden = true;
+            if (officialForm) officialForm.hidden = false;
+            if (titleEl) titleEl.textContent = 'Register Barangay Official';
+        });
+        document.querySelector('#official-otp-input')?.addEventListener('input', (e) => {
+            e.target.value = e.target.value.replace(/\D+/g, '').slice(0, 6);
+        });
+
+        const sendOfficialRegistrationOtp = async (regPayload, triggerBtn = null) => {
+            const origLabel = triggerBtn ? triggerBtn.textContent : '';
+            if (triggerBtn) {
+                triggerBtn.disabled = true;
+                triggerBtn.textContent = 'Verifying Email...';
+            }
+            const otpErr = document.querySelector('#official-otp-error');
+            if (otpErr) { otpErr.hidden = true; otpErr.textContent = ''; }
+            try {
+                const resp = await fetch('/api/admin/register/send-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(regPayload)
+                });
+                const result = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    const msg = result.error || 'Could not verify this email address.';
+                    showToast(msg);
+                    if (otpErr && !document.querySelector('#official-otp-panel')?.hidden) {
+                        otpErr.textContent = msg;
+                        otpErr.hidden = false;
+                    }
+                    if (triggerBtn) {
+                        triggerBtn.disabled = false;
+                        triggerBtn.textContent = origLabel;
+                    }
+                    if (result.retry_after) {
+                        startOfficialOtpTimers(600, result.retry_after);
+                    }
+                    return false;
+                }
+                pendingOfficialRegPayload = { ...regPayload };
+                const targetEl = document.querySelector('#official-otp-target-email');
+                const otpPanel = document.querySelector('#official-otp-panel');
+                const titleEl = document.querySelector('#official-modal-title');
+                const otpInput = document.querySelector('#official-otp-input');
+                if (targetEl) targetEl.textContent = result.email || regPayload.email;
+                if (officialForm) officialForm.hidden = true;
+                if (otpPanel) otpPanel.hidden = false;
+                if (titleEl) titleEl.textContent = 'Verify Official Email (MFA)';
+                if (otpInput) { otpInput.value = ''; setTimeout(() => otpInput.focus(), 60); }
+                startOfficialOtpTimers(result.expires_in || 600, result.resend_cooldown || 30);
+                lucide.createIcons();
+                showToast(result.message || 'Verification code sent to the official\'s email.');
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.textContent = origLabel;
+                }
+                return true;
+            } catch {
+                showToast('Could not reach the server API');
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.textContent = origLabel;
+                }
+                return false;
+            }
+        };
+
+        document.querySelector('#official-otp-resend-btn')?.addEventListener('click', async () => {
+            const btn = document.querySelector('#official-otp-resend-btn');
+            if (!pendingOfficialRegPayload || btn?.disabled) return;
+            await sendOfficialRegistrationOtp(pendingOfficialRegPayload, btn);
+        });
+
+        document.querySelector('#official-otp-verify-btn')?.addEventListener('click', async () => {
+            if (!pendingOfficialRegPayload) return;
+            const otpInput = document.querySelector('#official-otp-input');
+            const otpErr = document.querySelector('#official-otp-error');
+            const verifyBtn = document.querySelector('#official-otp-verify-btn');
+            const otpCode = String(otpInput?.value || '').replace(/\D+/g, '');
+            if (otpErr) { otpErr.hidden = true; otpErr.textContent = ''; }
+            if (otpCode.length !== 6) {
+                if (otpErr) {
+                    otpErr.textContent = 'Please enter the complete 6-digit verification code from the email.';
+                    otpErr.hidden = false;
+                }
+                otpInput?.focus();
+                return;
+            }
+            if (verifyBtn) {
+                verifyBtn.disabled = true;
+                verifyBtn.textContent = 'Registering...';
+            }
+            try {
+                const response = await fetch('/api/admin/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...pendingOfficialRegPayload, otp_code: otpCode })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    const msg = result.error || 'Official registration failed';
+                    if (otpErr) {
+                        otpErr.textContent = msg;
+                        otpErr.hidden = false;
+                    }
+                    showToast(msg);
+                    if (verifyBtn) {
+                        verifyBtn.disabled = false;
+                        verifyBtn.textContent = 'Verify & Register Official';
+                    }
+                    return;
+                }
+                stopOfficialOtpTimers();
+                showToast('Official email verified and registered successfully!');
+                if (officialModal) officialModal.hidden = true;
+                officialForm?.reset();
+                setOfficialModalMode(null);
+                evaluateOfficialPassword();
+                await loadOfficials();
+            } catch {
+                showToast('Could not reach the server API');
+            } finally {
+                if (verifyBtn) {
+                    verifyBtn.disabled = false;
+                    verifyBtn.textContent = 'Verify & Register Official';
+                }
+            }
+        });
+
         officialForm?.addEventListener('submit', async (event) => {
             event.preventDefault();
             const formEl = event.currentTarget;
@@ -10525,19 +10757,8 @@
             const posLower = String(payload.position || '').toLowerCase();
             payload.role = posLower.includes('secretary') ? 'admin' : 'barangay_official';
             payload.department = inferOfficialDepartment(payload.position);
-            try {
-                const response = await fetch('/api/admin/register', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
-                const result = await response.json();
-                showToast(response.ok ? 'Official registered successfully' : (result.error || 'Official registration failed'));
-                if (response.ok) {
-                    if (officialModal) officialModal.hidden = true;
-                    formEl.reset();
-                    evaluateOfficialPassword();
-                    await loadOfficials();
-                }
-            } catch {
-                showToast('Could not reach the server API');
-            }
+            const submitEl = document.querySelector('#official-submit-btn');
+            await sendOfficialRegistrationOtp(payload, submitEl);
         });
 
         // ====================================================================

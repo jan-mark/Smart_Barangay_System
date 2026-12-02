@@ -61,7 +61,7 @@
 
                 <!-- Right Authentication Panel (Signature Royal Civic Blue Glass) -->
                 <section class="card-form-panel">
-                    <div class="form-panel-header">
+                    <div class="form-panel-header" id="login-header">
                         <h2 class="form-title">Welcome Back</h2>
                         <p class="form-subtitle">Authorized Barangay Officials only. Enter your credentials to log in.</p>
                     </div>
@@ -119,6 +119,53 @@
                         <div class="auth-error-banner" id="login-error" role="alert" style="display: none;"></div>
                     </form>
 
+                    <!-- Step 2: Two-Factor Email OTP Verification Form -->
+                    <form id="mfa-form" class="auth-form" novalidate style="display: none;">
+                        <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:12px;padding:12px 14px;margin-bottom:16px;">
+                            <span style="width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,0.18);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                <i data-lucide="shield-check" style="width:20px;height:20px;"></i>
+                            </span>
+                            <div style="font-size:12.5px;line-height:1.45;">
+                                <strong style="display:block;font-size:13.5px;margin-bottom:2px;">Two-Factor Verification (OTP)</strong>
+                                <span>Enter the 6-digit code sent to <strong id="mfa-masked-email">your registered email</strong>.</span>
+                            </div>
+                        </div>
+
+                        <div class="auth-field-group">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                                <label for="mfa-otp-input" class="auth-field-label" style="margin-bottom:0;">6-Digit Verification Code</label>
+                                <span id="mfa-expiry-timer" style="font-size:12px;opacity:0.9;font-family:'JetBrains Mono',monospace;">05:00</span>
+                            </div>
+                            <div class="auth-input-wrapper">
+                                <input
+                                    type="text"
+                                    id="mfa-otp-input"
+                                    name="otp"
+                                    inputmode="numeric"
+                                    pattern="[0-9]{6}"
+                                    maxlength="6"
+                                    autocomplete="one-time-code"
+                                    required
+                                    placeholder="000000"
+                                    style="text-align:center;letter-spacing:0.42em;font-size:20px;font-weight:700;font-family:'JetBrains Mono',monospace;"
+                                >
+                            </div>
+                        </div>
+
+                        <button type="submit" class="auth-submit-button" id="mfa-verify-btn">
+                            <span class="btn-text">Verify &amp; Sign In</span>
+                            <i data-lucide="shield-check" class="btn-arrow"></i>
+                        </button>
+
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;flex-wrap:wrap;">
+                            <button type="button" id="mfa-back-btn" style="background:none;border:none;color:inherit;opacity:0.88;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 0;text-decoration:underline;">&larr; Back to Login</button>
+                            <button type="button" id="mfa-resend-btn" style="background:none;border:none;color:inherit;opacity:0.92;font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 0;text-decoration:underline;">Resend OTP</button>
+                        </div>
+
+                        <div id="mfa-info-banner" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,0.22);border:1px solid rgba(16,185,129,0.45);font-size:12.5px;line-height:1.4;"></div>
+                        <div class="auth-error-banner" id="mfa-error" role="alert" style="display: none;"></div>
+                    </form>
+
                     <!-- Bottom Copyright Notice -->
                     <footer class="form-panel-footer">
                         <span>COPYRIGHT &copy; 2026 BARANGAY DON FELIPE LARRAZABAL &middot; ALL RIGHTS RESERVED</span>
@@ -161,7 +208,6 @@
         // 2. Password Visibility Toggle
         const togglePasswordBtn = document.getElementById('toggle-password');
         const passwordInput = document.getElementById('login-password');
-        const eyeIcon = document.getElementById('eye-icon');
 
         if (togglePasswordBtn && passwordInput) {
             togglePasswordBtn.addEventListener('click', () => {
@@ -186,10 +232,113 @@
             });
         }
 
-        // 4. Authentication Form Submission
+        // 4. Authentication & Email OTP MFA Flow
+        const loginHeader = document.getElementById('login-header');
         const loginForm = document.getElementById('login-form');
         const submitBtn = document.getElementById('submit-btn');
         const errorAlert = document.getElementById('login-error');
+
+        const mfaForm = document.getElementById('mfa-form');
+        const mfaOtpInput = document.getElementById('mfa-otp-input');
+        const mfaVerifyBtn = document.getElementById('mfa-verify-btn');
+        const mfaMaskedEmail = document.getElementById('mfa-masked-email');
+        const mfaExpiryTimer = document.getElementById('mfa-expiry-timer');
+        const mfaResendBtn = document.getElementById('mfa-resend-btn');
+        const mfaBackBtn = document.getElementById('mfa-back-btn');
+        const mfaError = document.getElementById('mfa-error');
+        const mfaInfo = document.getElementById('mfa-info-banner');
+
+        let mfaExpiryInterval = null;
+        let mfaResendInterval = null;
+
+        const stopMfaTimers = () => {
+            if (mfaExpiryInterval) { clearInterval(mfaExpiryInterval); mfaExpiryInterval = null; }
+            if (mfaResendInterval) { clearInterval(mfaResendInterval); mfaResendInterval = null; }
+        };
+
+        const startMfaTimers = (expiresIn = 300, cooldown = 30) => {
+            stopMfaTimers();
+            let remExp = Number(expiresIn) || 300;
+            const paintExp = () => {
+                if (!mfaExpiryTimer) return;
+                if (remExp <= 0) {
+                    mfaExpiryTimer.textContent = 'Expired';
+                    clearInterval(mfaExpiryInterval);
+                    mfaExpiryInterval = null;
+                    return;
+                }
+                const mm = String(Math.floor(remExp / 60)).padStart(2, '0');
+                const ss = String(remExp % 60).padStart(2, '0');
+                mfaExpiryTimer.textContent = `${mm}:${ss}`;
+            };
+            paintExp();
+            mfaExpiryInterval = setInterval(() => { remExp -= 1; paintExp(); }, 1000);
+
+            let remCd = Number(cooldown) || 30;
+            const paintCd = () => {
+                if (!mfaResendBtn) return;
+                if (remCd <= 0) {
+                    mfaResendBtn.disabled = false;
+                    mfaResendBtn.style.opacity = '0.95';
+                    mfaResendBtn.style.cursor = 'pointer';
+                    mfaResendBtn.textContent = 'Resend OTP';
+                    clearInterval(mfaResendInterval);
+                    mfaResendInterval = null;
+                    return;
+                }
+                mfaResendBtn.disabled = true;
+                mfaResendBtn.style.opacity = '0.55';
+                mfaResendBtn.style.cursor = 'not-allowed';
+                mfaResendBtn.textContent = `Resend OTP (${remCd}s)`;
+            };
+            paintCd();
+            mfaResendInterval = setInterval(() => { remCd -= 1; paintCd(); }, 1000);
+        };
+
+        const showMfaStep = (maskedEmail, expiresIn, cooldown, infoText = '') => {
+            if (loginHeader) {
+                loginHeader.querySelector('.form-title').textContent = 'Verify Your Identity';
+                loginHeader.querySelector('.form-subtitle').textContent = 'Multi-Factor Authentication protects every official login.';
+            }
+            if (loginForm) loginForm.style.display = 'none';
+            if (mfaForm) mfaForm.style.display = 'block';
+            if (mfaMaskedEmail) mfaMaskedEmail.textContent = maskedEmail || 'your registered email';
+            if (mfaError) { mfaError.style.display = 'none'; mfaError.textContent = ''; }
+            if (mfaInfo) {
+                mfaInfo.textContent = infoText || '';
+                mfaInfo.style.display = infoText ? 'block' : 'none';
+            }
+            if (mfaOtpInput) {
+                mfaOtpInput.value = '';
+                setTimeout(() => mfaOtpInput.focus(), 60);
+            }
+            startMfaTimers(expiresIn, cooldown);
+            lucide.createIcons();
+        };
+
+        const showLoginStep = (errText = '') => {
+            stopMfaTimers();
+            if (loginHeader) {
+                loginHeader.querySelector('.form-title').textContent = 'Welcome Back';
+                loginHeader.querySelector('.form-subtitle').textContent = 'Authorized Barangay Officials only. Enter your credentials to log in.';
+            }
+            if (mfaForm) mfaForm.style.display = 'none';
+            if (loginForm) loginForm.style.display = 'block';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('loading');
+            }
+            if (errText && errorAlert) {
+                errorAlert.textContent = errText;
+                errorAlert.style.display = 'block';
+            }
+        };
+
+        mfaOtpInput?.addEventListener('input', () => {
+            mfaOtpInput.value = mfaOtpInput.value.replace(/\D+/g, '').slice(0, 6);
+        });
+
+        mfaBackBtn?.addEventListener('click', () => showLoginStep());
 
         loginForm.addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -229,6 +378,20 @@
                     return;
                 }
 
+                if (result.mfa_required) {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.classList.remove('loading');
+                    }
+                    showMfaStep(
+                        result.masked_email,
+                        result.expires_in || 300,
+                        result.resend_cooldown || 30,
+                        result.message || ''
+                    );
+                    return;
+                }
+
                 if (result.token) {
                     localStorage.setItem('auth_token', result.token);
                 }
@@ -240,6 +403,102 @@
                     submitBtn.disabled = false;
                     submitBtn.classList.remove('loading');
                 }
+            }
+        });
+
+        mfaForm?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (mfaError) { mfaError.style.display = 'none'; mfaError.textContent = ''; }
+            const otp = (mfaOtpInput?.value || '').replace(/\D+/g, '');
+            if (otp.length !== 6) {
+                if (mfaError) {
+                    mfaError.textContent = 'Please enter the complete 6-digit verification code.';
+                    mfaError.style.display = 'block';
+                }
+                mfaOtpInput?.focus();
+                return;
+            }
+
+            if (mfaVerifyBtn) {
+                mfaVerifyBtn.disabled = true;
+                mfaVerifyBtn.classList.add('loading');
+            }
+
+            try {
+                const response = await fetch('/api/login/verify-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ otp })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if (mfaVerifyBtn) {
+                        mfaVerifyBtn.disabled = false;
+                        mfaVerifyBtn.classList.remove('loading');
+                    }
+                    if (result.restart) {
+                        showLoginStep(result.error || 'Verification session expired. Please sign in again.');
+                        return;
+                    }
+                    if (mfaError) {
+                        mfaError.textContent = result.error || 'Invalid verification code.';
+                        mfaError.style.display = 'block';
+                    }
+                    mfaOtpInput?.select();
+                    return;
+                }
+                stopMfaTimers();
+                window.location.href = '/';
+            } catch {
+                if (mfaVerifyBtn) {
+                    mfaVerifyBtn.disabled = false;
+                    mfaVerifyBtn.classList.remove('loading');
+                }
+                if (mfaError) {
+                    mfaError.textContent = 'Network error while verifying code. Please try again.';
+                    mfaError.style.display = 'block';
+                }
+            }
+        });
+
+        mfaResendBtn?.addEventListener('click', async () => {
+            if (mfaResendBtn.disabled) return;
+            if (mfaError) { mfaError.style.display = 'none'; mfaError.textContent = ''; }
+            mfaResendBtn.disabled = true;
+            mfaResendBtn.textContent = 'Sending...';
+            try {
+                const response = await fetch('/api/login/resend-otp', { method: 'POST' });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    if (result.restart) {
+                        showLoginStep(result.error || 'Session expired. Please sign in again.');
+                        return;
+                    }
+                    if (mfaError) {
+                        mfaError.textContent = result.error || 'Could not resend code.';
+                        mfaError.style.display = 'block';
+                    }
+                    if (result.retry_after) {
+                        startMfaTimers(300, result.retry_after);
+                    } else {
+                        mfaResendBtn.disabled = false;
+                        mfaResendBtn.textContent = 'Resend OTP';
+                    }
+                    return;
+                }
+                if (mfaInfo) {
+                    mfaInfo.textContent = result.message || 'A new verification code was sent to your email.';
+                    mfaInfo.style.display = 'block';
+                }
+                startMfaTimers(result.expires_in || 300, result.resend_cooldown || 30);
+                mfaOtpInput?.focus();
+            } catch {
+                if (mfaError) {
+                    mfaError.textContent = 'Network error while resending code.';
+                    mfaError.style.display = 'block';
+                }
+                mfaResendBtn.disabled = false;
+                mfaResendBtn.textContent = 'Resend OTP';
             }
         });
     </script>
