@@ -854,8 +854,7 @@ def _send_login_otp_email(email: str, full_name: str, otp_code: str, ip_addr: st
         f"YOUR ONE-TIME VERIFICATION CODE (OTP):\n"
         f"    {otp_code}\n\n"
         f"• Valid for: 5 minutes\n"
-        f"• Time: {now_str}\n"
-        f"• IP Address: {ip_addr}\n\n"
+        f"• Time: {now_str}\n\n"
         f"Enter this 6-digit code on the login page to complete your sign-in.\n"
         f"If you did not attempt to log in, DO NOT share this code and change your password immediately.\n\n"
         f"SmartBarangay Security Team\n"
@@ -1010,7 +1009,6 @@ def login_api():
                     f"SECURITY ALERT — SUSPICIOUS LOGIN ACTIVITY DETECTED\n\n"
                     f"• Target Account: {email}\n"
                     f"• Failed Attempts: {attempts} consecutive failures\n"
-                    f"• Source IP Address: {ip_addr}\n"
                     f"• Action Taken: Account temporarily locked for {LOCKOUT_MINUTES} minutes\n"
                     f"• Time: {manila_now().strftime('%B %d, %Y %I:%M %p PHT')}\n\n"
                     f"Review Settings -> Security & Access -> Audit Logs to investigate or manually unlock the account."
@@ -1043,7 +1041,7 @@ def login_api():
             )
             _send_security_alert_email_async(
                 f"[SmartBarangay Security Alert] Account Locked: {email}",
-                f"Account {email} was locked for {LOCKOUT_MINUTES} minutes after {attempts} failed login attempts from IP {ip_addr}.",
+                f"Account {email} was locked for {LOCKOUT_MINUTES} minutes after {attempts} failed login attempts.",
             )
             return jsonify({
                 "error": f"Account temporarily locked for {LOCKOUT_MINUTES} minutes after {MAX_LOGIN_ATTEMPTS} failed login attempts.",
@@ -1202,8 +1200,7 @@ def _send_recovery_otp_email(email: str, full_name: str, otp_code: str, ip_addr:
         f"    {otp_code}\n\n"
         f"• Registered Email: {email}\n"
         f"• Valid for: 10 minutes\n"
-        f"• Requested At: {now_str}\n"
-        f"• Request IP Address: {ip_addr}\n\n"
+        f"• Requested At: {now_str}\n\n"
         f"Enter this 6-digit code together with your new password on the SmartBarangay Sign In page to unlock your account and update your password.\n"
         f"If you did not request this, ignore this message and notify the Barangay Administrator.\n\n"
         f"SmartBarangay Security Team\n"
@@ -1385,7 +1382,7 @@ def complete_account_recovery_api():
                 "[SmartBarangay] Account Unlocked & Password Updated",
                 (
                     f"Hello {actor_info['full_name']},\n\n"
-                    f"Your SmartBarangay official account ({email}) has been unlocked and your password was successfully updated on {manila_now().strftime('%B %d, %Y %I:%M %p PHT')} (IP: {ip_addr}).\n\n"
+                    f"Your SmartBarangay official account ({email}) has been unlocked and your password was successfully updated on {manila_now().strftime('%B %d, %Y %I:%M %p PHT')}.\n\n"
                     f"You can now sign in with your new password (an Email OTP will be sent for MFA verification).\n"
                     f"If you did not perform this action, contact the Barangay Captain immediately."
                 ),
