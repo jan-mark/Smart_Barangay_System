@@ -1885,11 +1885,12 @@
                 </div>
 
                 <label>Status
-                    <select name="status">
+                    <select name="status" id="resident-status-select">
                         <option value="Verified">Verified</option>
                         <option value="Pending" selected>Pending</option>
                         <option value="Inactive">Inactive</option>
                     </select>
+                    <small id="resident-status-hint" style="display: none; color: #64748B; font-size: 11.5px; margin-top: 4px; font-weight: 500;"></small>
                 </label>
 
                 <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px;">
@@ -1945,6 +1946,7 @@
             <div class="res-view-footer">
                 <button type="button" class="outline-button" id="res-view-household-btn" style="margin-right: auto; display: none;"><i data-lucide="home" style="width:14px;height:14px;"></i> View Household</button>
                 <button type="button" class="outline-button res-view-close">Close</button>
+                <button type="button" class="primary-button" id="res-view-verify-btn" style="display: none; background: #059669; border-color: #047857;"><i data-lucide="check-circle-2" style="width:14px;height:14px;"></i> Verify Resident</button>
                 <button type="button" class="outline-button" id="res-view-archive-btn" style="color: #B45309; border-color: #FDE68A; background: #FFFBEB;"><i data-lucide="archive" style="width:14px;height:14px;"></i> <span>Archive</span></button>
                 <button type="button" class="primary-button" id="res-view-edit-btn"><i data-lucide="edit-3" style="width:14px;height:14px;"></i> Edit Resident</button>
             </div>
@@ -3046,14 +3048,74 @@
         };
         let allowedAccessSet = new Set(['Dashboard', 'Profile']);
         let roleAccessLoaded = false;
+        let canVerifyResidentsFlag = null;
+        const canVerifyResidents = () => (
+            canVerifyResidentsFlag !== null
+                ? Boolean(canVerifyResidentsFlag)
+                : ['super_admin', 'admin'].includes(currentRole)
+        );
+        const configureResidentStatusField = (mode = 'create', currentStatus = 'Pending') => {
+            const statusSel = document.querySelector('#resident-status-select') || document.querySelector('#resident-form select[name="status"]');
+            const hintEl = document.querySelector('#resident-status-hint');
+            if (!statusSel) return;
+            const isAdmin = canVerifyResidents();
+            const normCurrent = ['Verified', 'Pending', 'Inactive'].includes(currentStatus) ? currentStatus : 'Pending';
+            if (isAdmin) {
+                statusSel.innerHTML = [
+                    '<option value="Verified">Verified</option>',
+                    '<option value="Pending">Pending</option>',
+                    '<option value="Inactive">Inactive</option>'
+                ].join('');
+                statusSel.value = mode === 'edit' ? normCurrent : 'Pending';
+                if (hintEl) {
+                    hintEl.style.display = 'none';
+                    hintEl.textContent = '';
+                }
+                return;
+            }
+            if (mode === 'create') {
+                statusSel.innerHTML = '<option value="Pending" selected>Pending (Awaiting Admin Verification)</option>';
+                statusSel.value = 'Pending';
+                if (hintEl) {
+                    hintEl.textContent = 'New residents are saved as Pending. Only Admins can verify residents.';
+                    hintEl.style.display = 'block';
+                }
+                return;
+            }
+            if (normCurrent === 'Verified') {
+                statusSel.innerHTML = [
+                    '<option value="Verified">Verified (Admin Verified)</option>',
+                    '<option value="Inactive">Inactive (Archive)</option>'
+                ].join('');
+                statusSel.value = 'Verified';
+                if (hintEl) {
+                    hintEl.textContent = 'Only Admins can verify residents. You may keep Verified or set to Inactive (Archive).';
+                    hintEl.style.display = 'block';
+                }
+            } else {
+                statusSel.innerHTML = [
+                    '<option value="Pending">Pending</option>',
+                    '<option value="Inactive">Inactive (Archive)</option>'
+                ].join('');
+                statusSel.value = normCurrent === 'Inactive' ? 'Inactive' : 'Pending';
+                if (hintEl) {
+                    hintEl.textContent = 'Only Admins can verify pending or inactive residents. You may keep Pending or archive (Inactive).';
+                    hintEl.style.display = 'block';
+                }
+            }
+        };
         const applyRoleAccess = async () => {
             const response = await fetch(`/api/me?_t=${Date.now()}`, { cache: 'no-store' });
             if (!response.ok) { window.location.href = '/login'; return; }
             const result = await response.json();
             currentUserData = result.user;
             currentRole = result.user.role === 'official' ? 'barangay_official' : result.user.role;
+            canVerifyResidentsFlag = typeof result.can_verify_residents === 'boolean'
+                ? result.can_verify_residents
+                : ['super_admin', 'admin'].includes(currentRole);
             allowedAccessSet = new Set([...(result.access || []), 'Profile']);
             roleAccessLoaded = true;
+            configureResidentStatusField('create', 'Pending');
             document.querySelectorAll('.nav-item[data-section]').forEach((item) => {
                 const sec = item.dataset.section;
                 item.hidden = !allowedAccessSet.has(sec);
@@ -3101,6 +3163,9 @@
             }
             if (typeof loadNotifications === 'function') {
                 loadNotifications();
+                if (typeof startNotificationPolling === 'function') {
+                    startNotificationPolling();
+                }
             }
             if (result.session_timeout && typeof applySessionTimeoutPolicy === 'function') {
                 applySessionTimeoutPolicy(result.session_timeout);
@@ -7601,9 +7666,12 @@
             if (resBtn) {
                 const id = resBtn.dataset.arcRestoreResident;
                 const label = resBtn.dataset.arcLabel || 'this resident';
+                const restoreStatus = canVerifyResidents() ? 'Verified' : 'Pending';
                 const ok = await showConfirmModal({
                     title: 'Restore Resident?',
-                    message: `Do you want to restore ${label} back to Verified residents?`,
+                    message: restoreStatus === 'Verified'
+                        ? `Do you want to restore ${label} back to Verified residents?`
+                        : `Do you want to restore ${label} back to Pending (awaiting Admin verification)?`,
                     confirmText: 'Yes, Restore',
                     cancelText: 'No',
                     tone: 'primary',
@@ -7613,13 +7681,14 @@
                 const resp = await fetch(`/api/residents/${encodeURIComponent(id)}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status: 'Verified' })
+                    body: JSON.stringify({ status: restoreStatus })
                 });
                 if (resp.ok) {
-                    showToast(`${label} restored to Verified`);
+                    showToast(`${label} restored to ${restoreStatus}`);
                     await loadSettingsArchives();
                     if (typeof loadResidents === 'function') loadResidents();
                     loadDashboard();
+                    if (typeof loadNotifications === 'function') loadNotifications();
                 } else {
                     const err = await resp.json().catch(() => ({}));
                     showToast(err.error || 'Could not restore resident');
@@ -8264,8 +8333,8 @@
                             <button class="outline-button view-resident-modal-btn" data-id="${escapeHtml(m.id)}" type="button" title="Edit ${escapeHtml(m.full_name)}" style="height: 30px; padding: 0 10px; font-size: 11.5px; color: #1D4ED8; border-color: #BFDBFE; background: #EFF6FF;">
                                 <i data-lucide="edit-3" style="width: 13px; height: 13px;"></i> Edit
                             </button>
-                            <button class="outline-button archive-family-member-btn" data-id="${escapeHtml(m.id)}" data-name="${escapeHtml(m.full_name)}" data-status="${escapeHtml(m.status || 'Pending')}" type="button" title="${isInactive ? 'Set Active (Verified)' : 'Archive / Set Inactive'}" style="height: 30px; padding: 0 10px; font-size: 11.5px; color: ${isInactive ? '#059669' : '#D97706'}; border-color: ${isInactive ? '#A7F3D0' : '#FDE68A'}; background: ${isInactive ? '#ECFDF5' : '#FFFBEB'};">
-                                <i data-lucide="archive" style="width: 13px; height: 13px;"></i> ${isInactive ? 'Set Active' : 'Archive'}
+                            <button class="outline-button archive-family-member-btn" data-id="${escapeHtml(m.id)}" data-name="${escapeHtml(m.full_name)}" data-status="${escapeHtml(m.status || 'Pending')}" type="button" title="${isInactive ? (canVerifyResidents() ? 'Restore (Set Verified)' : 'Restore (Set Pending)') : 'Archive / Set Inactive'}" style="height: 30px; padding: 0 10px; font-size: 11.5px; color: ${isInactive ? '#059669' : '#D97706'}; border-color: ${isInactive ? '#A7F3D0' : '#FDE68A'}; background: ${isInactive ? '#ECFDF5' : '#FFFBEB'};">
+                                <i data-lucide="archive" style="width: 13px; height: 13px;"></i> ${isInactive ? 'Restore' : 'Archive'}
                             </button>
                         </div>
                     </div>
@@ -8348,6 +8417,7 @@
                 document.querySelector('#resident-form [name="address"]').value = familyAddress;
                 document.querySelector('#resident-form [name="residence_type"]').value = familyResType;
                 document.querySelector('#resident-form [name="household_role"]').value = 'Son';
+                configureResidentStatusField('create', 'Pending');
                 resModal.hidden = false;
                 document.querySelector('#resident-form [name="first_name"]').focus();
             });
@@ -8458,7 +8528,7 @@
             ensureSelectOption(form.elements.residence_type, resident.residence_type || (leader && leader.residence_type) || 'Concrete');
             form.elements.email.value = resident.email || '';
             form.elements.phone.value = resident.phone || '';
-            form.elements.status.value = resident.status || 'Pending';
+            configureResidentStatusField('edit', resident.status || 'Pending');
             form.elements.is_pwd.checked = Boolean(resident.is_pwd);
             form.elements.is_senior.checked = Boolean(resident.is_senior || Number(resident.age) >= 60);
             form.elements.is_lgbt.checked = Boolean(resident.is_lgbt);
@@ -8473,21 +8543,63 @@
             const delBtn = document.querySelector('#delete-resident-modal-btn');
             if (delBtn) {
                 const isInactive = resident.status === 'Inactive';
-                delBtn.innerHTML = `<i data-lucide="archive" style="width: 14px; height: 14px;"></i> ${isInactive ? 'Restore (Set Active)' : 'Archive / Inactive'}`;
+                const restoreLbl = canVerifyResidents() ? 'Restore (Set Verified)' : 'Restore (Set Pending)';
+                delBtn.innerHTML = `<i data-lucide="archive" style="width: 14px; height: 14px;"></i> ${isInactive ? restoreLbl : 'Archive / Inactive'}`;
                 delBtn.style.display = 'inline-flex';
             }
             modal.hidden = false;
             lucide.createIcons();
         };
 
+        const verifyResidentById = async (id, name) => {
+            if (!id) return;
+            if (!canVerifyResidents()) {
+                showToast('Only Admins can verify pending residents.');
+                return;
+            }
+            const confirmed = await showConfirmModal({
+                title: 'Verify Resident?',
+                message: `Mark ${name || 'this resident'} as a Verified resident?`,
+                confirmText: 'Yes, Verify',
+                cancelText: 'No',
+                tone: 'primary',
+                icon: 'check-circle-2'
+            });
+            if (!confirmed) return;
+            try {
+                const resp = await fetch(`/api/residents/${encodeURIComponent(id)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: 'Verified' })
+                });
+                const res = await resp.json();
+                if (!resp.ok) throw new Error(res.error || 'Could not verify resident');
+                const idx = residentData.findIndex((r) => String(r.id) === String(id));
+                if (idx !== -1) {
+                    residentData[idx].status = 'Verified';
+                }
+                renderDemographicCounts();
+                renderResidents();
+                if (viewResidentModal) viewResidentModal.hidden = true;
+                await loadDashboard();
+                if (typeof loadNotifications === 'function') loadNotifications();
+                showToast(`${name || 'Resident'} is now Verified`);
+            } catch (err) {
+                showToast(err.message || 'Could not verify resident');
+            }
+        };
+
         const archiveResidentById = async (id, name, currentStatus) => {
             if (!id) return;
             const isCurrentlyInactive = currentStatus === 'Inactive';
-            const targetStatus = isCurrentlyInactive ? 'Verified' : 'Inactive';
+            const restoreStatus = canVerifyResidents() ? 'Verified' : 'Pending';
+            const targetStatus = isCurrentlyInactive ? restoreStatus : 'Inactive';
             const confirmed = await showConfirmModal({
                 title: isCurrentlyInactive ? 'Restore Resident?' : 'Archive Resident?',
                 message: isCurrentlyInactive
-                    ? `Do you want to restore ${name || 'this resident'} and set their status back to Verified?`
+                    ? (restoreStatus === 'Verified'
+                        ? `Do you want to restore ${name || 'this resident'} and set their status back to Verified?`
+                        : `Do you want to restore ${name || 'this resident'} back to Pending (awaiting Admin verification)?`)
                     : `Do you want to archive ${name || 'this resident'} and set their status to Inactive?`,
                 confirmText: isCurrentlyInactive ? 'Yes, Restore' : 'Yes, Archive',
                 cancelText: 'No',
@@ -8512,7 +8624,8 @@
                 modal.hidden = true;
                 await loadDashboard();
                 if (typeof loadOfficialDashboard === 'function') loadOfficialDashboard();
-                showToast(isCurrentlyInactive ? `${name || 'Resident'} restored to Verified` : `${name || 'Resident'} moved to Settings → Archives`);
+                if (typeof loadNotifications === 'function') loadNotifications();
+                showToast(isCurrentlyInactive ? `${name || 'Resident'} restored to ${restoreStatus}` : `${name || 'Resident'} moved to Settings → Archives`);
             } catch (err) {
                 showToast(err.message || 'Could not archive resident');
             }
@@ -8586,6 +8699,14 @@
                     openResidentEditModal(resident);
                 };
             }
+            const verifyBtn = document.querySelector('#res-view-verify-btn');
+            if (verifyBtn) {
+                const showVerify = canVerifyResidents() && statusLower === 'pending';
+                verifyBtn.style.display = showVerify ? 'inline-flex' : 'none';
+                verifyBtn.onclick = () => {
+                    verifyResidentById(resident.id, resident.full_name);
+                };
+            }
             const arcBtn = document.querySelector('#res-view-archive-btn');
             if (arcBtn) {
                 const span = arcBtn.querySelector('span');
@@ -8613,6 +8734,10 @@
 
             document.querySelectorAll('.archive-resident-btn').forEach((button) => button.addEventListener('click', () => {
                 archiveResidentById(button.dataset.id, button.dataset.name, button.dataset.status);
+            }));
+
+            document.querySelectorAll('.verify-resident-btn').forEach((button) => button.addEventListener('click', () => {
+                verifyResidentById(button.dataset.id, button.dataset.name);
             }));
 
             document.querySelectorAll('.view-family-btn').forEach((button) => button.addEventListener('click', (e) => {
@@ -8654,6 +8779,7 @@
                 document.querySelector('#resident-form [name="address"]').value = addr || (leader && leader.address) || '';
                 document.querySelector('#resident-form [name="residence_type"]').value = famResType;
                 document.querySelector('#resident-form [name="household_role"]').value = 'Son';
+                configureResidentStatusField('create', 'Pending');
                 modal.hidden = false;
                 document.querySelector('#resident-form [name="first_name"]').focus();
             }));
@@ -8802,7 +8928,7 @@
                     const memberCountLabel = `${hhMembers.length} ${hhMembers.length === 1 ? 'Member' : 'Members'}`;
 
                     return `
-                    <tr>
+                    <tr data-resident-id="${escapeHtml(r.id)}">
                         <td>
                             <div class="resident-name-cell">
                                 <div class="resident-row-avatar">
@@ -8831,13 +8957,17 @@
                         <td><span class="status ${escapeHtml(statusLower)}">${statusIcon}${escapeHtml(r.status)}</span></td>
                         <td>
                             <div class="res-row-actions">
+                                ${canVerifyResidents() && statusLower === 'pending' ? `
+                                <button class="verify-resident-btn res-action-btn is-verify" type="button" aria-label="Verify ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.full_name)}" title="Verify Resident">
+                                    <i data-lucide="check-circle-2"></i>
+                                </button>` : ''}
                                 <button class="res-action-btn is-view resident-profile-trigger" type="button" aria-label="View ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" title="View Resident">
                                     <i data-lucide="eye"></i>
                                 </button>
                                 <button class="view-resident res-action-btn is-edit" type="button" aria-label="Edit ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" title="Edit Resident">
                                     <i data-lucide="edit-3"></i>
                                 </button>
-                                <button class="archive-icon-btn res-action-btn is-archive ${isInactive ? 'is-inactive' : ''} archive-resident-btn" type="button" aria-label="Archive ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.full_name)}" data-status="${escapeHtml(r.status || 'Pending')}" title="${isInactive ? 'Restore (Set Active)' : 'Archive Resident'}">
+                                <button class="archive-icon-btn res-action-btn is-archive ${isInactive ? 'is-inactive' : ''} archive-resident-btn" type="button" aria-label="Archive ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.full_name)}" data-status="${escapeHtml(r.status || 'Pending')}" title="${isInactive ? (canVerifyResidents() ? 'Restore (Set Verified)' : 'Restore (Set Pending)') : 'Archive Resident'}">
                                     <i data-lucide="archive"></i>
                                 </button>
                             </div>
@@ -10009,9 +10139,10 @@
             const allowDoc = allowedAccessSet.has('Documents');
             const allowCon = allowedAccessSet.has('Concerns');
             const allowWx = allowedAccessSet.has('Weather & Alerts');
+            const allowResVerify = canVerifyResidents() && allowedAccessSet.has('Residents');
             const notifWrap = document.querySelector('.notification-wrap');
             if (notifWrap && roleAccessLoaded) {
-                notifWrap.hidden = !allowDoc && !allowCon && !allowWx;
+                notifWrap.hidden = !allowDoc && !allowCon && !allowWx && !allowResVerify;
             }
             const tabPermMap = { all: true, document: allowDoc, concern: allowCon, weather: allowWx };
             Object.entries(tabPermMap).forEach(([k, isAllowed]) => {
@@ -10073,6 +10204,7 @@
                 document: { icon: 'file-text', tone: 'is-doc', label: 'Document Request' },
                 concern: { icon: 'megaphone', tone: 'is-concern', label: 'Community Concern' },
                 weather: { icon: 'cloud-lightning', tone: 'is-weather', label: 'Weather Alert' },
+                resident: { icon: 'user-check', tone: 'is-doc', label: 'Resident Verification' },
                 survey: { icon: 'clipboard-list', tone: 'is-doc', label: 'Field Survey' },
                 security: { icon: 'shield-alert', tone: 'is-concern', label: 'Security Alert' },
                 system: { icon: 'server', tone: 'is-doc', label: 'System Notice' }
@@ -10167,6 +10299,25 @@
                 return;
             }
 
+            if (item.type === 'resident') {
+                document.querySelector('.nav-item[data-section="Residents"]')?.click();
+                if (typeof loadResidents === 'function') {
+                    await loadResidents();
+                }
+                const searchEl = document.querySelector('#resident-search');
+                if (searchEl && searchEl.value) searchEl.value = '';
+                const statusFilterEl = document.querySelector('#status-filter');
+                if (statusFilterEl) statusFilterEl.value = 'Pending';
+                if (typeof renderResidents === 'function') renderResidents();
+                const row = document.querySelector(`tr[data-resident-id="${CSS.escape(String(item.recordId))}"]`);
+                highlightElementTemporarily(row);
+                const resRec = residentData.find((r) => String(r.id) === String(item.recordId)) || item.raw;
+                if (resRec && typeof openResidentProfileModal === 'function') {
+                    openResidentProfileModal(resRec);
+                }
+                return;
+            }
+
             if (item.type === 'survey') {
                 document.querySelector('.nav-item[data-section="Field Surveys"]')?.click();
                 return;
@@ -10184,24 +10335,58 @@
             }
         };
 
-        const loadNotifications = async () => {
+        let notifFetchInFlight = false;
+        let knownNotifKeys = new Set();
+        let hasCompletedInitialNotifLoad = false;
+        let notifPollTimer = null;
+        let lastNotifFocusPollTs = 0;
+        const NOTIF_POLL_INTERVAL_MS = 10000;
+
+        const pulseNotificationBell = () => {
+            if (!notificationButton) return;
+            notificationButton.classList.remove('is-ringing');
+            void notificationButton.offsetWidth;
+            notificationButton.classList.add('is-ringing');
+            window.setTimeout(() => notificationButton.classList.remove('is-ringing'), 2600);
+        };
+
+        const stopNotificationPolling = () => {
+            if (notifPollTimer) {
+                window.clearInterval(notifPollTimer);
+                notifPollTimer = null;
+            }
+        };
+
+        const loadNotifications = async ({ isBackground = false } = {}) => {
             if (!roleAccessLoaded) return;
+            if (notifFetchInFlight) return;
             const allowDoc = allowedAccessSet.has('Documents');
             const allowCon = allowedAccessSet.has('Concerns');
             const allowWx = allowedAccessSet.has('Weather & Alerts');
-            if (!allowDoc && !allowCon && !allowWx) {
+            const allowResVerify = canVerifyResidents() && allowedAccessSet.has('Residents');
+            if (!allowDoc && !allowCon && !allowWx && !allowResVerify) {
                 cachedNotifications = [];
                 renderNotificationsPopover();
                 return;
             }
+            notifFetchInFlight = true;
+            const fetchOpts = isBackground
+                ? { headers: { 'X-Background-Poll': '1' }, cache: 'no-store' }
+                : { cache: 'no-store' };
             try {
-                const [docRes, conRes, wxRes, secRes, sysRes] = await Promise.all([
-                    allowDoc ? fetch('/api/documents').catch(() => null) : Promise.resolve(null),
-                    allowCon ? fetch('/api/concerns').catch(() => null) : Promise.resolve(null),
-                    allowWx ? fetch('/api/weather-alerts').catch(() => null) : Promise.resolve(null),
-                    allowedAccessSet.has('Settings') ? fetch('/api/security/alerts').catch(() => null) : Promise.resolve(null),
-                    fetch('/api/system/notifications').catch(() => null)
+                const [docRes, conRes, wxRes, secRes, sysRes, resRes] = await Promise.all([
+                    allowDoc ? fetch('/api/documents', fetchOpts).catch(() => null) : Promise.resolve(null),
+                    allowCon ? fetch('/api/concerns', fetchOpts).catch(() => null) : Promise.resolve(null),
+                    allowWx ? fetch('/api/weather-alerts', fetchOpts).catch(() => null) : Promise.resolve(null),
+                    allowedAccessSet.has('Settings') ? fetch('/api/security/alerts', fetchOpts).catch(() => null) : Promise.resolve(null),
+                    fetch('/api/system/notifications', fetchOpts).catch(() => null),
+                    allowResVerify ? fetch('/api/residents', fetchOpts).catch(() => null) : Promise.resolve(null)
                 ]);
+
+                if ([docRes, conRes, wxRes, secRes, sysRes, resRes].some((r) => r && r.status === 401)) {
+                    stopNotificationPolling();
+                    return;
+                }
 
                 const docs = allowDoc ? ((docRes && docRes.ok) ? ((await docRes.json()).data || []) : (pageData.Documents || [])) : [];
                 const concerns = allowCon ? ((conRes && conRes.ok) ? ((await conRes.json()).data || []) : (pageData.Concerns || [])) : [];
@@ -10209,6 +10394,7 @@
                 const wxAlerts = allowWx ? ((wxRes && wxRes.ok) ? ((await wxRes.json()).data || []) : (pageData['Weather & Alerts'] || [])) : [];
                 const secAlerts = (secRes && secRes.ok) ? ((await secRes.json()).data || []) : [];
                 const sysAlerts = (sysRes && sysRes.ok) ? ((await sysRes.json()).data || []) : [];
+                const residentsList = allowResVerify ? ((resRes && resRes.ok) ? ((await resRes.json()).data || []) : residentData) : [];
 
                 const items = [];
 
@@ -10336,6 +10522,26 @@
                     });
                 });
 
+                // 6. Pending Resident Verifications (Admins only)
+                if (allowResVerify && Array.isArray(residentsList)) {
+                    residentsList.forEach((res) => {
+                        if (String(res.status || '').trim() !== 'Pending') return;
+                        const ts = res.created_at || res.resident_since;
+                        items.push({
+                            key: `resident:${res.id}:pending`,
+                            type: 'resident',
+                            recordId: res.id,
+                            title: `Pending Resident Verification — ${res.full_name || 'Resident'}`,
+                            subtitle: `${res.address || 'Awaiting admin verification'}${res.household && res.household !== 'UNASSIGNED' ? ` · ${res.household}` : ''}`,
+                            statusLabel: 'Pending Verification',
+                            statusTone: 'warn',
+                            timeMs: parseNotifTimestamp(ts),
+                            timeLabel: smartBarangayTime.formatDate(ts) || 'Awaiting review',
+                            raw: res
+                        });
+                    });
+                }
+
                 // Sort: Unread first, then newest first
                 items.sort((a, b) => {
                     const aUnread = readNotifKeys.has(a.key) ? 0 : 1;
@@ -10344,13 +10550,85 @@
                     return (b.timeMs || 0) - (a.timeMs || 0);
                 });
 
+                const newlyArrived = [];
+                if (!hasCompletedInitialNotifLoad) {
+                    knownNotifKeys = new Set(items.map((n) => n.key));
+                    hasCompletedInitialNotifLoad = true;
+                } else {
+                    items.forEach((n) => {
+                        if (!knownNotifKeys.has(n.key)) {
+                            knownNotifKeys.add(n.key);
+                            if (!readNotifKeys.has(n.key)) newlyArrived.push(n);
+                        }
+                    });
+                }
+
                 cachedNotifications = items;
                 renderNotificationsPopover();
+
+                if (newlyArrived.length > 0) {
+                    pulseNotificationBell();
+                    const firstTitle = newlyArrived[0].title || 'New update';
+                    showToast(
+                        newlyArrived.length === 1
+                            ? `New notification: ${firstTitle}`
+                            : `${newlyArrived.length} new notifications: ${firstTitle} (+${newlyArrived.length - 1} more)`
+                    );
+                    const anyModalOpen = Boolean(document.querySelector('.modal:not([hidden])'));
+                    if (!anyModalOpen) {
+                        const activeSection = document.querySelector('.nav-item.active[data-section]')?.dataset?.section || 'Dashboard';
+                        const newTypes = new Set(newlyArrived.map((n) => n.type));
+                        if (allowDoc && newTypes.has('document') && docRes && docRes.ok) {
+                            pageData.Documents = docs;
+                            if (activeSection === 'Documents' && typeof renderPageData === 'function') {
+                                renderPageData('Documents');
+                            }
+                        }
+                        if (allowCon && newTypes.has('concern') && conRes && conRes.ok) {
+                            pageData.Concerns = concerns;
+                            if (activeSection === 'Concerns' && typeof renderFilteredConcerns === 'function') {
+                                renderFilteredConcerns();
+                            }
+                        }
+                        if (allowResVerify && newTypes.has('resident') && resRes && resRes.ok) {
+                            residentData = deduplicateResidentList(residentsList.map(formatResidentFromApi));
+                            renderDemographicCounts();
+                            if (activeSection === 'Residents' && typeof renderResidents === 'function') {
+                                renderResidents();
+                            }
+                        }
+                    }
+                }
             } catch {
-                if (notificationList) {
+                if (!isBackground && !cachedNotifications.length && notificationList) {
                     notificationList.innerHTML = '<div class="empty-state">Notifications are temporarily unavailable.</div>';
                 }
+            } finally {
+                notifFetchInFlight = false;
             }
+        };
+
+        const triggerImmediateNotifRefresh = () => {
+            const now = Date.now();
+            if ((now - lastNotifFocusPollTs) < 3000) return;
+            lastNotifFocusPollTs = now;
+            if (document.visibilityState === 'visible' && navigator.onLine !== false && roleAccessLoaded) {
+                loadNotifications({ isBackground: true });
+            }
+        };
+
+        const startNotificationPolling = () => {
+            if (notifPollTimer) return;
+            notifPollTimer = window.setInterval(() => {
+                if (document.visibilityState === 'visible' && navigator.onLine !== false && roleAccessLoaded) {
+                    loadNotifications({ isBackground: true });
+                }
+            }, NOTIF_POLL_INTERVAL_MS);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') triggerImmediateNotifRefresh();
+            });
+            window.addEventListener('focus', triggerImmediateNotifRefresh);
+            window.addEventListener('online', triggerImmediateNotifRefresh);
         };
 
         notifFilterTabs?.addEventListener('click', (event) => {
@@ -10628,6 +10906,7 @@
             const form = document.querySelector('#resident-form');
             form.reset();
             if (form.elements.household) form.elements.household.value = suggestNextHouseholdNo();
+            configureResidentStatusField('create', 'Pending');
             modal.hidden = false;
             document.querySelector('#resident-form input[name="first_name"]').focus();
         });
@@ -10748,7 +11027,9 @@
                 residence_type: formData.get('residence_type'),
                 email: formData.get('email'),
                 phone: formData.get('phone'),
-                status: formData.get('status') || 'Pending',
+                status: (!canVerifyResidents() && !isEditing)
+                    ? 'Pending'
+                    : (formData.get('status') || 'Pending'),
                 is_pwd: isPwd,
                 is_senior: isSenior || age >= 60,
                 is_lgbt: isLgbt,

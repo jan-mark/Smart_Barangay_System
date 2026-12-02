@@ -602,27 +602,89 @@
             }
         });
 
-        const loadData = async () => {
+        let residentDataFetchInFlight = false;
+        let residentNotifKeys = new Set();
+        let residentInitialLoadDone = false;
+        let residentPollTimer = null;
+
+        const pulseResidentBell = () => {
+            const bell = document.querySelector('#resident-notification');
+            if (!bell) return;
+            bell.classList.remove('is-ringing');
+            void bell.offsetWidth;
+            bell.classList.add('is-ringing');
+            window.setTimeout(() => bell.classList.remove('is-ringing'), 2600);
+        };
+
+        const loadData = async ({ isBackground = false } = {}) => {
+            if (residentDataFetchInFlight) return;
+            residentDataFetchInFlight = true;
+            const fetchOpts = isBackground
+                ? { headers: { 'X-Background-Poll': '1' }, cache: 'no-store' }
+                : { cache: 'no-store' };
             let responses;
             try {
-                responses = await Promise.all([fetch('/api/documents'), fetch('/api/concerns'), fetch('/api/announcements')]);
+                responses = await Promise.all([
+                    fetch('/api/documents', fetchOpts),
+                    fetch('/api/concerns', fetchOpts),
+                    fetch('/api/announcements', fetchOpts)
+                ]);
             } catch {
-                showToast('Could not reach the server API');
+                residentDataFetchInFlight = false;
+                if (!isBackground) showToast('Could not reach the server API');
                 return;
             }
-            if (responses.some((response) => response.status === 401)) return window.location.href = '/login';
-            if (responses.some((response) => !response.ok)) {
-                renderLists([], [], []);
-                showToast('Your resident data is currently unavailable');
-                return;
+            try {
+                if (responses.some((response) => response.status === 401)) {
+                    if (residentPollTimer) {
+                        window.clearInterval(residentPollTimer);
+                        residentPollTimer = null;
+                    }
+                    if (!isBackground) window.location.href = '/login';
+                    return;
+                }
+                if (responses.some((response) => !response.ok)) {
+                    if (!isBackground) {
+                        renderLists([], [], []);
+                        showToast('Your resident data is currently unavailable');
+                    }
+                    return;
+                }
+                const documents = responses[0].ok ? (await responses[0].json()).data || [] : [];
+                const concerns = responses[1].ok ? (await responses[1].json()).data || [] : [];
+                const announcements = responses[2].ok ? (await responses[2].json()).data || [] : [];
+
+                const active = announcements.filter((item) => item.status !== 'Expired');
+                const concernUpdates = concerns.filter((c) => c.official_feedback || c.appointment_date || c.resolution_remarks);
+
+                const currentKeys = new Set();
+                active.forEach((a) => currentKeys.add(`ann:${a.id}:${a.updated_at || a.created_at || ''}`));
+                concernUpdates.forEach((c) => currentKeys.add(`con:${c.id}:${c.status || ''}:${c.official_feedback || ''}:${c.appointment_date || ''}:${c.resolution_remarks || ''}`));
+                documents.forEach((d) => currentKeys.add(`doc:${d.id}:${d.status || ''}:${d.payment_status || ''}:${d.verification_status || ''}`));
+
+                let hasNewUpdate = false;
+                if (!residentInitialLoadDone) {
+                    residentNotifKeys = currentKeys;
+                    residentInitialLoadDone = true;
+                } else {
+                    currentKeys.forEach((k) => {
+                        if (!residentNotifKeys.has(k)) {
+                            hasNewUpdate = true;
+                        }
+                    });
+                    residentNotifKeys = currentKeys;
+                }
+
+                renderLists(documents, concerns, announcements);
+                document.querySelector('#resident-notification-count').textContent = active.length + concernUpdates.length;
+
+                if (isBackground && hasNewUpdate) {
+                    pulseResidentBell();
+                    showToast('New notification received!');
+                }
+            } finally {
+                residentDataFetchInFlight = false;
             }
-            const documents = responses[0].ok ? (await responses[0].json()).data || [] : [];
-            const concerns = responses[1].ok ? (await responses[1].json()).data || [] : [];
-            const announcements = responses[2].ok ? (await responses[2].json()).data || [] : [];
-            renderLists(documents, concerns, announcements);
-            const active = announcements.filter((item) => item.status !== 'Expired');
-            const concernUpdatesCount = concerns.filter((c) => c.official_feedback || c.appointment_date || c.resolution_remarks).length;
-            document.querySelector('#resident-notification-count').textContent = active.length + concernUpdatesCount;
         };
 
         const openModal = (type) => {
@@ -981,6 +1043,19 @@
         loadProfile();
         loadData();
         loadWeather();
+        residentPollTimer = window.setInterval(() => {
+            if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+                loadData({ isBackground: true });
+            }
+        }, 12000);
+        const triggerResidentRefresh = () => {
+            if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+                loadData({ isBackground: true });
+            }
+        };
+        document.addEventListener('visibilitychange', triggerResidentRefresh);
+        window.addEventListener('focus', triggerResidentRefresh);
+        window.addEventListener('online', triggerResidentRefresh);
     </script>
 </body>
 </html>

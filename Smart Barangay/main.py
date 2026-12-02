@@ -1698,6 +1698,10 @@ def get_system_notifications():
     return jsonify({"data": alerts})
 
 
+def _can_verify_residents(user: dict | None) -> bool:
+    return str((user or {}).get("role") or "").strip().lower() in {"super_admin", "admin"}
+
+
 @app.get("/api/me")
 def me():
     user = current_user()
@@ -1724,6 +1728,7 @@ def me():
         "user": user_payload,
         "access": sorted(allowed_modules),
         "matched_role": matched_role,
+        "can_verify_residents": _can_verify_residents(user_payload),
         "session_timeout": _get_session_timeout_policy(force_refresh=True),
     }))
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -4142,8 +4147,13 @@ def create_resident():
         educational_attainment = str(payload.get("educational_attainment") or "").strip() or None
         residence_type = str(payload.get("residence_type") or "").strip() or None
 
+        user = current_user() or {}
+        can_verify = _can_verify_residents(user)
         req_status = str(payload.get("status", "Pending")).strip()
         if req_status not in {"Verified", "Pending", "Inactive"}:
+            req_status = "Pending"
+        if not can_verify:
+            # Non-admin accounts always register new residents as Pending for Admin verification
             req_status = "Pending"
 
         resident = supabase_repository.add_resident({
@@ -4178,7 +4188,7 @@ def create_resident():
             "resident_since": manila_today().isoformat(),
             "status": req_status,
         })
-        record_audit_log("CREATE_RESIDENT", "Residents", f"Registered resident {full_name_clean} (Household {resolved_hh}).", severity="info")
+        record_audit_log("CREATE_RESIDENT", "Residents", f"Registered resident {full_name_clean} (Household {resolved_hh}, Status: {req_status}).", severity="info")
         return jsonify({"data": resident}), 201
     except ValueError:
         return jsonify({"error": "Age must be a whole number"}), 400
@@ -4358,10 +4368,16 @@ def update_resident(resident_id: int):
             is_4ps=bool(updates.get("is_4ps", existing.get("is_4ps", False))),
             age=_age,
         )
+    user = current_user() or {}
+    can_verify = _can_verify_residents(user)
+    existing_status = str(existing.get("status") or "Pending").strip()
     if "status" in payload:
         status = str(payload["status"]).strip()
         if status not in {"Verified", "Pending", "Inactive"}:
             return jsonify({"error": "Invalid resident status"}), 400
+        if status == "Verified" and not can_verify:
+            if existing_status != "Verified":
+                return jsonify({"error": "Only Admins can verify pending or inactive residents."}), 403
         updates["status"] = status
     if not updates:
         return jsonify({"error": "No resident changes were provided"}), 400
@@ -4371,6 +4387,13 @@ def update_resident(resident_id: int):
         return jsonify({"error": "Address cannot be empty"}), 400
     try:
         resident = supabase_repository.update_row("residents", resident_id, updates)
+        new_status = updates.get("status")
+        if new_status and new_status != existing_status:
+            res_label = str(updates.get("full_name") or existing.get("full_name") or f"ID #{resident_id}")
+            if new_status == "Verified":
+                record_audit_log("VERIFY_RESIDENT", "Residents", f"Verified resident {res_label}.", severity="info")
+            elif new_status == "Inactive":
+                record_audit_log("ARCHIVE_RESIDENT", "Residents", f"Archived / set resident {res_label} to Inactive.", severity="info")
         return jsonify({"data": resident})
     except RepositoryConfigurationError as error:
         return jsonify({"error": str(error), "configured": False}), 503
@@ -4781,7 +4804,7 @@ def submit_field_survey():
         "age": age,
         "gender": gender,
         "resident_since": manila_today().isoformat(),
-        "status": "Verified",
+        "status": "Verified" if _can_verify_residents(user) else "Pending",
         "latitude": lat_val,
         "longitude": lon_val,
         "consent_given": True,

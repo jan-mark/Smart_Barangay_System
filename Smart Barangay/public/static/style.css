@@ -2657,6 +2657,27 @@ button {
     height: 20px;
 }
 
+@keyframes notifBellRing {
+    0%, 100% { transform: rotate(0deg); }
+    15% { transform: rotate(14deg); }
+    30% { transform: rotate(-12deg); }
+    45% { transform: rotate(10deg); }
+    60% { transform: rotate(-8deg); }
+    75% { transform: rotate(4deg); }
+}
+
+.icon-button.notification.is-ringing,
+.icon-button.resident-notification.is-ringing {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.22);
+    border-color: #2563EB;
+}
+
+.icon-button.notification.is-ringing svg,
+.icon-button.resident-notification.is-ringing svg {
+    animation: notifBellRing 0.7s ease-in-out 2;
+    transform-origin: top center;
+}
+
 .notification span {
     position: absolute;
     top: 2px;
@@ -9569,6 +9590,18 @@ body:not(.theme-light) .brand-secondary-desc {
     height: 14px;
 }
 
+.res-action-btn.is-verify {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #047857;
+}
+
+.res-action-btn.is-verify:hover {
+    background: #059669;
+    border-color: #047857;
+    color: #FFFFFF;
+}
+
 .res-action-btn.is-view:hover {
     background: #EFF6FF;
     border-color: #93C5FD;
@@ -11076,6 +11109,7 @@ html, body { max-width: 100%; overflow-x: clip; -webkit-text-size-adjust: 100%; 
         font-size: 12.5px !important; font-weight: 600 !important;
     }
     #resident-rows .res-action-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    #resident-rows .res-action-btn.is-verify::after { content: "Verify"; }
     #resident-rows .res-action-btn.is-view::after { content: "View"; }
     #resident-rows .res-action-btn.is-edit::after { content: "Edit"; }
     #resident-rows .res-action-btn.is-archive::after { content: "Archive"; }
