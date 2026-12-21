@@ -86,6 +86,7 @@ alter table public.residents add column if not exists years_living_in integer;
 alter table public.residents add column if not exists family_planning text;
 alter table public.residents add column if not exists educational_attainment text;
 alter table public.residents add column if not exists residence_type text;
+alter table public.residents add column if not exists religion text;
 alter table public.residents add column if not exists is_head boolean default false;
 alter table public.residents add column if not exists is_pwd boolean default false;
 alter table public.residents add column if not exists is_senior boolean default false;
@@ -93,6 +94,14 @@ alter table public.residents add column if not exists is_lgbt boolean default fa
 alter table public.residents add column if not exists is_solo_parent boolean default false;
 alter table public.residents add column if not exists is_pregnant boolean default false;
 alter table public.residents add column if not exists is_young_parent boolean default false;
+alter table public.residents add column if not exists is_deceased boolean default false;
+alter table public.residents add column if not exists account_user_id uuid;
+alter table public.residents add column if not exists account_email text;
+alter table public.residents add column if not exists account_created_at timestamptz;
+alter table public.residents add column if not exists must_change_password boolean default true;
+alter table public.residents add column if not exists credentials_issued_at timestamptz;
+alter table public.residents add column if not exists confirmation_email_sent boolean default false;
+alter table public.residents add column if not exists confirmation_email_sent_at timestamptz;
 alter table public.residents add column if not exists is_4ps boolean default false;
 alter table public.residents add column if not exists sector text;
 
@@ -152,6 +161,7 @@ create table if not exists public.weather_alerts (
 
 alter table public.announcements add column if not exists author_email text;
 alter table public.announcements add column if not exists description text;
+alter table public.announcements add column if not exists image_url text;
 alter table public.weather_alerts add column if not exists author text;
 
 alter table public.documents enable row level security;
@@ -225,6 +235,17 @@ create table if not exists public.survey_responses (
   submitted_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+
+alter table public.survey_campaigns add column if not exists assignment_scope text default 'Purok';
+alter table public.survey_campaigns add column if not exists assigned_households jsonb default '[]'::jsonb;
+alter table public.survey_responses add column if not exists review_status text default 'Pending Review';
+alter table public.survey_responses add column if not exists change_type text default 'Household Update';
+alter table public.survey_responses add column if not exists submitted_payload jsonb default '{}'::jsonb;
+alter table public.survey_responses add column if not exists review_notes text;
+alter table public.survey_responses add column if not exists reviewed_by text;
+alter table public.survey_responses add column if not exists reviewed_at timestamptz;
+alter table public.survey_responses add column if not exists synced_to_residents boolean default false;
+alter table public.survey_responses add column if not exists synced_resident_id bigint;
 
 alter table public.survey_campaigns enable row level security;
 alter table public.survey_responses enable row level security;

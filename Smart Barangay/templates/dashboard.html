@@ -36,7 +36,6 @@
             <nav class="main-nav" aria-label="Main navigation">
                 <a class="nav-item active" href="#" data-section="Dashboard" title="Dashboard"><i data-lucide="home"></i><span>Dashboard</span></a>
                 <a class="nav-item" href="#" data-section="Residents" title="Residents"><i data-lucide="users"></i><span>Residents</span></a>
-                <a class="nav-item" href="#" data-section="Field Surveys" title="Field Surveys"><i data-lucide="clipboard-list"></i><span>Field Surveys</span></a>
                 <a class="nav-item" href="#" data-section="Manage Officials" title="Officials"><i data-lucide="user-round-cog"></i><span>Officials</span></a>
                 <a class="nav-item" href="#" data-section="Documents" title="Documents"><i data-lucide="file-text"></i><span>Documents</span></a>
                 <a class="nav-item" href="#" data-section="Concerns" title="Concerns"><i data-lucide="megaphone"></i><span>Concerns</span><b class="nav-count" id="sidebar-concerns-count" hidden>0</b></a>
@@ -115,119 +114,124 @@
             </header>
 
             <div class="page-content">
-                <div id="dashboard-view">
-                <section class="page-heading">
-                    <div>
-                        <h1 id="dashboard-title">Dashboard</h1>
-                        <p id="dashboard-subtitle">Barangay Don Felipe Larrazabal · Ormoc City, Leyte</p>
-                    </div>
-                    <div class="sync"><i data-lucide="activity"></i> Live sync: <time id="dashboard-sync-time"></time></div>
-                </section>
+                <div id="dashboard-view" class="dashboard-hub-view">
+                    <section class="page-heading dashboard-hub-heading">
+                        <div>
+                            <h1 id="dashboard-title">Dashboard</h1>
+                            <p id="dashboard-subtitle">Barangay Don Felipe Larrazabal · Ormoc City, Leyte — Click any category to open its specific records</p>
+                        </div>
+                        <div class="sync"><i data-lucide="activity"></i> Live sync: <time id="dashboard-sync-time"></time></div>
+                    </section>
 
-                <section class="metric-grid">
-                    <article class="metric-card"><div class="metric-label">TOTAL RESIDENTS <i data-lucide="users-round"></i></div><strong id="dashboard-total-residents">0</strong></article>
-                    <article class="metric-card"><div class="metric-label">HOUSEHOLDS <i data-lucide="house"></i></div><strong id="dashboard-households">0</strong></article>
-                    <article class="metric-card"><div class="metric-label">DOCS ISSUED (CURRENT MONTH) <i data-lucide="file-text"></i></div><strong id="dashboard-documents">0</strong></article>
-                    <article class="metric-card"><div class="metric-label">OPEN CONCERNS <i data-lucide="message-square"></i></div><strong id="dashboard-concerns">0</strong></article>
-                </section>
+                    <section class="dash-hub-grid" aria-label="Specific Barangay Categories">
+                        <button type="button" class="dash-hub-card tone-navy" data-dash-nav="residents" data-dash-sector="all_residents">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">TOTAL RESIDENTS</span>
+                                <span class="dash-hub-icon"><i data-lucide="users-round"></i></span>
+                            </div>
+                            <strong class="dash-hub-value" id="dashboard-total-residents">0</strong>
+                            <div class="dash-hub-foot"><span>All individual records</span><i data-lucide="arrow-right"></i></div>
+                        </button>
 
-                <section class="visual-grid">
-                    <article class="panel registration-panel">
-                        <div class="panel-heading"><h2>Resident Registrations</h2><span id="registration-range"></span></div>
-                        <div class="chart-wrap" id="registration-chart" aria-busy="true">
-                            <div class="y-axis" id="registration-y-axis" aria-hidden="true"><span>4</span><span>3</span><span>2</span><span>1</span><span>0</span></div>
-                            <svg class="line-chart" viewBox="0 0 820 220" preserveAspectRatio="none" aria-label="Resident registration chart" role="img">
-                                <defs><linearGradient id="chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#F59E0B" stop-opacity=".22"/><stop offset="1" stop-color="#F59E0B" stop-opacity=".02"/></linearGradient></defs>
-                                <g class="grid-lines" id="registration-grid-lines"><path d="M0 10H820M0 62.5H820M0 115H820M0 167.5H820M0 220H820"/></g>
-                                <path class="area" id="registration-area" d="M0 220 L820 220 V220 H0Z"/>
-                                <path class="line gold" id="registered-line" d="M0 220 L820 220"/>
-                                <g id="registered-points" aria-label="Resident registrations"></g>
-                            </svg>
-                            <div class="x-axis" id="registration-labels"></div>
-                            <div class="chart-status" id="registration-status" role="status">Loading registration data...</div>
-                            <div class="registration-tooltip" id="registration-tooltip" role="status" aria-live="polite" hidden>
-                                <strong data-tooltip-month></strong>
-                                <span data-tooltip-values></span>
+                        <button type="button" class="dash-hub-card tone-blue" data-dash-nav="residents" data-dash-sector="households">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">HOUSEHOLDS</span>
+                                <span class="dash-hub-icon"><i data-lucide="house"></i></span>
                             </div>
-                        </div>
-                    </article>
-                    <article class="panel age-panel">
-                        <div class="panel-heading"><h2>Resident Demographics</h2><span id="gender-total-label">Age, Gender &amp; Sectors</span></div>
-                        <div class="aligned-bar-chart" id="age-bar-chart" aria-label="Age demographics bar chart"></div>
-                        <div style="margin-top:14px;padding-top:12px;border-top:1px solid #E2E8F0;">
-                            <div id="gender-distribution-chart" style="display:flex;flex-direction:column;gap:8px;"></div>
-                            <div id="sector-stats-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px;">
-                                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-voter" style="font-size:16px;color:#1D4ED8;display:block;">0</strong><small style="color:#1E40AF;font-size:11px;">Voters</small></div>
-                                <div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-senior" style="font-size:16px;color:#B45309;display:block;">0</strong><small style="color:#92400E;font-size:11px;">Seniors</small></div>
-                                <div style="background:#F3E8FF;border:1px solid #E9D5FF;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-pwd" style="font-size:16px;color:#7E22CE;display:block;">0</strong><small style="color:#6B21A8;font-size:11px;">PWD</small></div>
-                                <div style="background:#FCE7F3;border:1px solid #FBCFE8;border-radius:8px;padding:7px 9px;text-align:center;"><strong id="sector-solo" style="font-size:16px;color:#BE185D;display:block;">0</strong><small style="color:#9D174D;font-size:11px;">Solo Parents</small></div>
-                            </div>
-                        </div>
-                    </article>
-                </section>
+                            <strong class="dash-hub-value" id="dashboard-households">0</strong>
+                            <div class="dash-hub-foot"><span>Registered households</span><i data-lucide="arrow-right"></i></div>
+                        </button>
 
-                <section class="visual-grid admin-overview-grid">
-                    <article class="panel overview-chart">
-                        <div class="panel-heading"><h2>Document Requests by Type</h2></div>
-                        <div class="aligned-bar-chart" id="document-type-chart" aria-label="Document request totals by type"></div>
-                    </article>
-                    <article class="panel overview-chart">
-                        <div class="panel-heading"><h2>Concerns Trend</h2><span>Last 7 months</span></div>
-                        <div class="aligned-bar-chart concerns-bar-chart" id="concerns-trend-chart" aria-label="Concerns trend bar chart"></div>
-                    </article>
-                </section>
+                        <button type="button" class="dash-hub-card tone-teal" data-dash-nav="residents" data-dash-sector="families">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">FAMILY IN HOUSEHOLD</span>
+                                <span class="dash-hub-icon"><i data-lucide="users"></i></span>
+                            </div>
+                            <strong class="dash-hub-value" id="dashboard-families">0</strong>
+                            <div class="dash-hub-foot"><span>Families per household</span><i data-lucide="arrow-right"></i></div>
+                        </button>
 
-                <section class="visual-grid" style="margin-top: 16px;">
-                    <article class="panel">
-                        <div class="panel-heading">
-                            <h2>Predictive Analytics &amp; Forecasting</h2>
-                            <span style="background:#EFF6FF;color:#1D4ED8;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;">AI Trend Model</span>
-                        </div>
-                        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px;">
-                            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
-                                <small style="color:#64748B;font-size:11px;font-weight:600;display:block;">3-MO POPULATION</small>
-                                <strong id="pred-pop-3m" style="font-size:20px;color:#0F172A;">0</strong>
-                                <span id="pred-pop-growth" style="font-size:11px;font-weight:600;color:#15803D;margin-left:4px;">+0%</span>
-                                <small id="pred-pop-next" style="color:#64748B;font-size:11px;display:block;margin-top:2px;">+0 next mo</small>
+                        <button type="button" class="dash-hub-card tone-indigo" data-dash-nav="residents" data-dash-sector="boarding_house">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">BOARDING HOUSE</span>
+                                <span class="dash-hub-icon"><i data-lucide="building-2"></i></span>
                             </div>
-                            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
-                                <small style="color:#64748B;font-size:11px;font-weight:600;display:block;">NEXT-MO DOCS</small>
-                                <strong id="pred-cert-total" style="font-size:20px;color:#1D4ED8;">0</strong>
-                                <small id="pred-cert-top" style="color:#64748B;font-size:11px;display:block;margin-top:2px;">Top: —</small>
-                            </div>
-                            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
-                                <small style="color:#64748B;font-size:11px;font-weight:600;display:block;">TOP SERVICE</small>
-                                <strong id="pred-service-top" style="font-size:15px;color:#B45309;display:block;margin-top:3px;">—</strong>
-                                <small id="pred-concerns-next" style="color:#64748B;font-size:11px;display:block;margin-top:2px;">~0 next mo</small>
-                            </div>
-                        </div>
-                        <ul id="pred-insights-list" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:#334155;line-height:1.4;"></ul>
-                    </article>
+                            <strong class="dash-hub-value" id="dashboard-boarding-house">0</strong>
+                            <div class="dash-hub-foot"><span>Boarders &amp; lodging</span><i data-lucide="arrow-right"></i></div>
+                        </button>
 
-                    <article class="panel">
-                        <div class="panel-heading">
-                            <h2>Field Surveys &amp; Weather Monitor</h2>
-                            <span id="dash-survey-rate-pill" style="font-weight:700;color:#1D4ED8;font-size:12.5px;">0% Surveyed</span>
-                        </div>
-                        <div style="margin-bottom:14px;">
-                            <div style="display:flex;justify-content:space-between;font-size:12px;color:#475569;margin-bottom:5px;">
-                                <span>Field Survey Completion (<strong id="dash-survey-campaigns">0</strong> active · <strong id="dash-survey-hh">0</strong> HH · <strong id="dash-survey-gps">0</strong> GPS)</span>
+                        <button type="button" class="dash-hub-card tone-purple" data-dash-nav="residents" data-dash-sector="pwd">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">PWD</span>
+                                <span class="dash-hub-icon"><i data-lucide="accessibility"></i></span>
                             </div>
-                            <div style="width:100%;height:9px;background:#E2E8F0;border-radius:999px;overflow:hidden;">
-                                <div id="dash-survey-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#2563EB,#10B981);border-radius:999px;transition:width .3s ease;"></div>
+                            <strong class="dash-hub-value" id="dashboard-pwd">0</strong>
+                            <div class="dash-hub-foot"><span>Persons with Disability</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-pink" data-dash-nav="residents" data-dash-sector="solo_parent">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">SOLO PARENTS</span>
+                                <span class="dash-hub-icon"><i data-lucide="heart-handshake"></i></span>
                             </div>
-                        </div>
-                        <div style="padding-top:12px;border-top:1px solid #E2E8F0;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                                <strong style="font-size:13px;color:#0F172A;">Weather &amp; Emergency Status</strong>
-                                <span id="dash-wx-alerts-count" style="font-size:11.5px;color:#64748B;">0 recent alerts</span>
+                            <strong class="dash-hub-value" id="dashboard-solo-parents">0</strong>
+                            <div class="dash-hub-foot"><span>Solo parent registry</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-amber" data-dash-nav="residents" data-dash-sector="seniors">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">SENIOR CITIZENS</span>
+                                <span class="dash-hub-icon"><i data-lucide="award"></i></span>
                             </div>
-                            <div id="dash-wx-summary" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:#334155;">
-                                <div>Loading weather status...</div>
+                            <strong class="dash-hub-value" id="dashboard-seniors">0</strong>
+                            <div class="dash-hub-foot"><span>Ages 60 &amp; above</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-emerald" data-dash-nav="residents" data-dash-sector="4ps">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">4Ps BENEFICIARIES</span>
+                                <span class="dash-hub-icon"><i data-lucide="hand-coins"></i></span>
                             </div>
-                        </div>
-                    </article>
-                </section>
+                            <strong class="dash-hub-value" id="dashboard-4ps">0</strong>
+                            <div class="dash-hub-foot"><span>Pantawid Pamilya</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-sky" data-dash-nav="residents" data-dash-sector="kids">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">MINORS (0–17)</span>
+                                <span class="dash-hub-icon"><i data-lucide="baby"></i></span>
+                            </div>
+                            <strong class="dash-hub-value" id="dashboard-minors">0</strong>
+                            <div class="dash-hub-foot"><span>Children &amp; youth</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-rose" data-dash-nav="residents" data-dash-sector="pregnant">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">PREGNANT</span>
+                                <span class="dash-hub-icon"><i data-lucide="heart-pulse"></i></span>
+                            </div>
+                            <strong class="dash-hub-value" id="dashboard-pregnant">0</strong>
+                            <div class="dash-hub-foot"><span>Maternal health list</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-gold" data-dash-nav="section" data-dash-section="Documents">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">DOCS ISSUED (MONTH)</span>
+                                <span class="dash-hub-icon"><i data-lucide="file-text"></i></span>
+                            </div>
+                            <strong class="dash-hub-value" id="dashboard-documents">0</strong>
+                            <div class="dash-hub-foot"><span>Open Documents</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+
+                        <button type="button" class="dash-hub-card tone-red" data-dash-nav="deceased-archive">
+                            <div class="dash-hub-card-top">
+                                <span class="dash-hub-label">DECEASED</span>
+                                <span class="dash-hub-icon"><i data-lucide="user-x"></i></span>
+                            </div>
+                            <strong class="dash-hub-value" id="dashboard-deceased">0</strong>
+                            <div class="dash-hub-foot"><span>Deceased residents archive</span><i data-lucide="arrow-right"></i></div>
+                        </button>
+                    </section>
                 </div>
 
                 <div class="app-view" id="manage-officials-view" hidden>
@@ -258,13 +262,28 @@
                 <div id="official-dashboard-view" hidden><section class="page-heading official-heading"><div><h1 id="official-dashboard-title">Department Dashboard</h1><p id="official-dashboard-subtitle">Welcome, department official</p></div><div class="sync"><i data-lucide="activity"></i> Live sync: <time id="official-sync-time"></time></div></section><section class="department-banner"><i data-lucide="users-round"></i><div><strong id="official-department-label">Department</strong><p>Your dashboard is filtered to department-related records and concerns.</p></div></section><section class="resident-metrics official-metrics"><article class="metric-card"><div class="metric-label">OPEN CONCERNS <i data-lucide="message-square"></i></div><strong id="official-open-concerns">0</strong></article><article class="metric-card"><div class="metric-label">PENDING DOCS <i data-lucide="file-text"></i></div><strong id="official-pending-docs">0</strong></article><article class="metric-card"><div class="metric-label">RESOLVED (<span id="official-resolved-month"></span>) <i data-lucide="circle-check"></i></div><strong id="official-resolved">0</strong></article><article class="metric-card"><div class="metric-label">DEPT. RESIDENTS <i data-lucide="users-round"></i></div><strong id="official-residents">0</strong></article></section><section class="data-panel department-panel"><h2><i data-lucide="message-square"></i> Department Concerns</h2><div class="record-list" id="official-concerns-list"></div></section><section class="data-panel department-panel"><h2><i data-lucide="file-text"></i> Department Document Requests</h2><div class="record-list" id="official-documents-list"></div></section></div>
 
                 <div id="residents-view" hidden>
-                    <section class="page-heading residents-heading"><div><h1>Resident Management</h1><p>Manage, categorize, and verify resident profiles, households, and family sectors</p></div><button class="primary-button" type="button" id="add-resident"><i data-lucide="user-plus"></i> Add Resident</button></section>
+                    <section class="page-heading residents-heading"><div><h1 id="residents-view-title">Resident Management</h1><p id="residents-view-subtitle">Manage, categorize, and verify resident profiles, households, and family sectors</p></div><button class="primary-button" type="button" id="add-resident"><i data-lucide="user-plus"></i> Add Resident</button></section>
+
+                    <div class="active-category-bar" id="resident-active-category-bar" hidden>
+                        <div class="active-category-left">
+                            <button type="button" class="outline-button category-back-btn" id="resident-back-to-dashboard"><i data-lucide="arrow-left"></i> Back to Dashboard</button>
+                            <div class="active-category-info">
+                                <span class="active-category-badge" id="resident-active-category-label">Category</span>
+                                <small id="resident-active-category-count"></small>
+                            </div>
+                        </div>
+                        <button type="button" class="outline-button category-reset-btn" id="resident-clear-category">Show All</button>
+                    </div>
 
                     <section class="resident-table-panel">
                         <div class="table-toolbar">
                             <div class="table-search"><i data-lucide="search"></i><input id="resident-search" placeholder="Search by name or household..." aria-label="Search residents by name" /></div>
                             <select id="sector-filter" aria-label="Filter by demographic or sector">
-                                <option value="all">All Sectors</option>
+                                <option value="all">All Sectors (Family Heads)</option>
+                                <option value="all_residents">All Residents (Individual)</option>
+                                <option value="households">Households</option>
+                                <option value="families">Families in Household</option>
+                                <option value="boarding_house">Boarding House</option>
                                 <option value="leader">Household Heads</option>
                                 <option value="kids">Kids / Minors (0-17)</option>
                                 <option value="adults">Adults (18-59)</option>
@@ -279,10 +298,17 @@
                             <select id="household-filter" aria-label="Filter by family or household">
                                 <option value="all">All Families / Households</option>
                             </select>
-                            <select id="status-filter" aria-label="Filter residents by status">
-                                <option value="all">All Status</option>
-                                <option value="Verified">Verified</option>
-                                <option value="Pending">Pending</option>
+                            <select id="religion-filter" aria-label="Filter residents by religion">
+                                <option value="all">All Religions</option>
+                                <option value="Islam / Muslim">Islam / Muslim</option>
+                                <option value="Roman Catholic">Roman Catholic</option>
+                                <option value="Iglesia ni Cristo">Iglesia ni Cristo</option>
+                                <option value="Born Again / Evangelical">Born Again / Evangelical</option>
+                                <option value="Protestant">Protestant</option>
+                                <option value="Seventh-day Adventist">Seventh-day Adventist</option>
+                                <option value="Aglipayan">Aglipayan</option>
+                                <option value="Buddhist">Buddhist</option>
+                                <option value="Other">Other</option>
                             </select>
                         </div>
                         <div class="resident-table-wrap" id="resident-table-wrap">
@@ -323,388 +349,6 @@
                         </div>
                         <div id="family-cards-wrap" class="family-cards-container" hidden></div>
                     </section>
-                </div>
-
-                <div class="app-view" id="field-surveys-view" hidden>
-                    <style>
-                        .fs-header-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-                        .fs-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; border-bottom: 1px solid #E2E8F0; padding-bottom: 10px; }
-                        .fs-tabs[hidden], .fs-tab-btn[hidden], #fs-pane-campaigns[hidden], #fs-pane-conduct[hidden] { display: none !important; }
-                        .fs-tab-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px; border: 1px solid #E2E8F0; background: #fff; color: #334155; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
-                        .fs-tab-btn.active { background: #1D4ED8; color: #fff; border-color: #1D4ED8; }
-                        .fs-tab-btn svg { width: 16px; height: 16px; }
-                        .fs-consent-card { background: #EFF6FF; border: 1.5px solid #93C5FD; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; }
-                        .fs-consent-label { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 13.5px; color: #1E3A8A; line-height: 1.5; }
-                        .fs-consent-label input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: #1D4ED8; }
-                        .fs-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-                        .fs-form-grid .fs-full { grid-column: 1 / -1; }
-                        .fs-field { display: flex; flex-direction: column; gap: 6px; }
-                        .fs-field label { font-size: 12.5px; font-weight: 600; color: #334155; }
-                        .fs-field input, .fs-field select, .fs-field textarea { width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 9px; font-size: 13.5px; background: #fff; color: #0F172A; font-family: inherit; box-sizing: border-box; }
-                        .fs-field input:focus, .fs-field select:focus, .fs-field textarea:focus { outline: none; border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
-                        .fs-sector-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
-                        .fs-sector-chip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC; font-size: 12.5px; color: #1E293B; cursor: pointer; }
-                        .fs-sector-chip input { accent-color: #1D4ED8; width: 15px; height: 15px; }
-                        .fs-gps-box { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; }
-                        .fs-gps-coords { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #0F172A; }
-                        .fs-dup-warning { background: #FFFBEB; border: 1.5px solid #F59E0B; border-radius: 10px; padding: 12px 14px; margin-top: 12px; color: #92400E; font-size: 13px; }
-                        .fs-campaign-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; margin-bottom: 20px; }
-                        .fs-campaign-card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-                        .fs-campaign-card.is-mine { border-color: #93C5FD; box-shadow: 0 2px 10px rgba(37,99,235,.08); }
-                        .fs-campaign-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-                        .fs-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
-                        .fs-badge.active { background: #DBEAFE; color: #1D4ED8; }
-                        .fs-badge.completed { background: #DCFCE7; color: #15803D; }
-                        .fs-badge.paused { background: #FEF3C7; color: #B45309; }
-                        .fs-badge.overdue { background: #FEE2E2; color: #B91C1C; }
-                        .fs-badge.mine { background: #EDE9FE; color: #6D28D9; }
-                        .fs-progress-track { width: 100%; height: 9px; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
-                        .fs-progress-fill { height: 100%; background: linear-gradient(90deg, #2563EB, #10B981); border-radius: 999px; transition: width .3s ease; }
-                        .fs-campaign-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; font-size: 12.5px; color: #475569; }
-                        .fs-campaign-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-                        .fs-modal-overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; }
-                        .fs-modal-overlay[hidden] { display: none !important; }
-                        .fs-modal-box { background: #fff; border-radius: 14px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28); max-width: 540px; width: 100%; max-height: 90vh; overflow-y: auto; }
-                        .fs-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #E2E8F0; }
-                        .fs-modal-head h2 { margin: 0; font-size: 17px; color: #0F172A; }
-                        @media (max-width: 720px) {
-                            .fs-form-grid { grid-template-columns: 1fr; }
-                            .fs-campaign-grid { grid-template-columns: 1fr; }
-                            .fs-header-actions { width: 100%; }
-                            .fs-header-actions button, .fs-header-actions a { flex: 1; justify-content: center; }
-                        }
-                    </style>
-
-                    <section class="page-heading" style="align-items: center; gap: 16px;">
-                        <div>
-                            <h1 style="margin: 0 0 4px;">Smart Field Survey</h1>
-                            <p style="margin: 0;">House-to-house on-site census campaigns, GPS tagging, RA 10173 consent, and real-time progress monitoring</p>
-                        </div>
-                        <div class="fs-header-actions" style="flex-shrink: 0;">
-                            <a class="outline-button" href="/api/reports/surveys?format=pdf" target="_blank" rel="noopener" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
-                                <i data-lucide="file-down"></i> Survey Report (PDF)
-                            </a>
-                            <button class="primary-button" type="button" id="fs-open-campaign-modal-btn" style="white-space: nowrap;" hidden>
-                                <i data-lucide="plus"></i> New Survey Campaign
-                            </button>
-                        </div>
-                    </section>
-
-                    <section class="metric-grid">
-                        <article class="metric-card">
-                            <div class="metric-label">ACTIVE CAMPAIGNS <i data-lucide="clipboard-list"></i></div>
-                            <strong id="fs-stat-campaigns">0</strong>
-                        </article>
-                        <article class="metric-card">
-                            <div class="metric-label">HOUSEHOLDS SURVEYED <i data-lucide="house"></i></div>
-                            <strong id="fs-stat-households">0</strong>
-                        </article>
-                        <article class="metric-card">
-                            <div class="metric-label">COMPLETION RATE <i data-lucide="trending-up"></i></div>
-                            <strong id="fs-stat-completion">0%</strong>
-                        </article>
-                        <article class="metric-card">
-                            <div class="metric-label">GPS / CONSENT VERIFIED <i data-lucide="map-pin"></i></div>
-                            <strong id="fs-stat-gps">0 / 0</strong>
-                        </article>
-                    </section>
-
-                    <div class="fs-tabs" role="tablist">
-                        <button type="button" class="fs-tab-btn active" data-fs-tab="conduct"><i data-lucide="clipboard-pen-line"></i> Conduct House-to-House Survey</button>
-                        <button type="button" class="fs-tab-btn" data-fs-tab="campaigns"><i data-lucide="bar-chart-2"></i> Campaigns &amp; Progress Monitoring</button>
-                    </div>
-
-                    <!-- Tab 1: Conduct House-to-House Survey -->
-                    <section class="data-panel" id="fs-pane-conduct">
-                        <form id="fs-survey-form" novalidate>
-                            <div class="fs-consent-card">
-                                <label class="fs-consent-label">
-                                    <input type="checkbox" id="fs-consent-checkbox" name="consent_given" required>
-                                    <span>
-                                        <strong>Data Privacy Act of 2012 (Republic Act No. 10173) — Informed Consent Required:</strong>
-                                        I confirm that the resident or authorized household representative has been informed of the purpose of this barangay house-to-house survey and voluntarily consents to the collection and secure storage of their personal and household information in the SmartBarangay central database.
-                                    </span>
-                                </label>
-                            </div>
-
-                            <div class="fs-form-grid">
-                                <div class="fs-field fs-full">
-                                    <label for="fs-campaign-select">Survey Campaign / Assignment (Optional)</label>
-                                    <select id="fs-campaign-select" name="campaign_id">
-                                        <option value="">General House-to-House Survey (No specific campaign)</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-first-name">First Name *</label>
-                                    <input type="text" id="fs-first-name" name="first_name" placeholder="e.g., Juan" required>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-middle-initial">Middle Initial (Optional)</label>
-                                    <input type="text" id="fs-middle-initial" name="middle_initial" maxlength="10" placeholder="e.g., M.">
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-last-name">Last Name *</label>
-                                    <input type="text" id="fs-last-name" name="last_name" placeholder="e.g., Dela Cruz" required>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-suffix">Suffix (Optional)</label>
-                                    <select id="fs-suffix" name="suffix">
-                                        <option value="">None</option>
-                                        <option value="Jr.">Jr.</option>
-                                        <option value="Sr.">Sr.</option>
-                                        <option value="II">II</option>
-                                        <option value="III">III</option>
-                                        <option value="IV">IV</option>
-                                        <option value="V">V</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-household-role">Household Role *</label>
-                                    <select id="fs-household-role" name="household_role">
-                                        <option value="Head">Household Head</option>
-                                        <option value="Member">Household Member</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-household-no">Household Number (leave blank to auto-assign)</label>
-                                    <input type="text" id="fs-household-no" name="household" placeholder="e.g., HH-0105">
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-family-no">Family No. (Optional)</label>
-                                    <input type="text" id="fs-family-no" name="family_no" placeholder="e.g., FAM-01">
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-purok">Purok / Sitio *</label>
-                                    <select id="fs-purok" name="purok" required>
-                                        <option value="Purok 1">Purok 1</option>
-                                        <option value="Purok 2">Purok 2</option>
-                                        <option value="Purok 3">Purok 3</option>
-                                        <option value="Purok 4">Purok 4</option>
-                                        <option value="Purok 5">Purok 5</option>
-                                        <option value="Purok 6">Purok 6</option>
-                                        <option value="Purok 7">Purok 7</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-address">Street / House Address *</label>
-                                    <input type="text" id="fs-address" name="address" placeholder="e.g., Blk 2 Lot 5, Barangay Don Felipe Larrazabal" required>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-dob">Date of Birth (auto-calculates Age)</label>
-                                    <input type="date" id="fs-dob" name="date_of_birth">
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-age">Age *</label>
-                                    <input type="number" id="fs-age" name="age" min="1" max="120" placeholder="Auto-filled from DOB or enter manually" required>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-gender">Sex / Gender *</label>
-                                    <select id="fs-gender" name="gender" required>
-                                        <option value="">Select sex / gender</option>
-                                        <option value="Female">Female</option>
-                                        <option value="Male">Male</option>
-                                        <option value="Other">Other</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-marital">Civil Status</label>
-                                    <select id="fs-marital" name="marital_status">
-                                        <option value="Single">Single</option>
-                                        <option value="Married">Married</option>
-                                        <option value="Widowed">Widowed</option>
-                                        <option value="Separated">Separated</option>
-                                        <option value="Live-in">Live-in</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-phone">Contact Number</label>
-                                    <input type="text" id="fs-phone" name="phone" placeholder="09XX XXX XXXX">
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-email">Email Address (Optional)</label>
-                                    <input type="email" id="fs-email" name="email" placeholder="resident@example.com">
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-residence-type">Residence Type</label>
-                                    <select id="fs-residence-type" name="residence_type">
-                                        <option value="Owned">Owned</option>
-                                        <option value="Rented">Rented</option>
-                                        <option value="Living with Relatives">Living with Relatives</option>
-                                        <option value="Informal Settler">Informal Settler</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field">
-                                    <label for="fs-education">Educational Attainment</label>
-                                    <select id="fs-education" name="educational_attainment">
-                                        <option value="">Select attainment</option>
-                                        <option value="Elementary">Elementary</option>
-                                        <option value="High School">High School</option>
-                                        <option value="Senior High School">Senior High School</option>
-                                        <option value="Vocational">Vocational</option>
-                                        <option value="College">College</option>
-                                        <option value="Post-Graduate">Post-Graduate</option>
-                                    </select>
-                                </div>
-
-                                <div class="fs-field fs-full">
-                                    <label>Sector &amp; Demographic Classifications</label>
-                                    <div class="fs-sector-grid">
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_voter"> Registered Voter</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_pwd"> PWD</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_senior" id="fs-is-senior"> Senior Citizen (60+)</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_solo_parent"> Solo Parent</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_4ps"> 4Ps Beneficiary</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_pregnant"> Pregnant</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_young_parent"> Young Parent</label>
-                                        <label class="fs-sector-chip"><input type="checkbox" name="is_lgbt"> LGBT</label>
-                                    </div>
-                                </div>
-
-                                <div class="fs-field fs-full">
-                                    <label>GPS-Assisted Location Tagging (Optional)</label>
-                                    <div class="fs-gps-box">
-                                        <button type="button" class="outline-button" id="fs-capture-gps-btn" style="height: 36px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px;">
-                                            <i data-lucide="locate-fixed"></i> Capture Current GPS
-                                        </button>
-                                        <span class="fs-gps-coords" id="fs-gps-display">No GPS tag captured yet</span>
-                                        <button type="button" class="outline-button" id="fs-clear-gps-btn" style="height: 32px; font-size: 12px;" hidden>Clear</button>
-                                        <input type="hidden" id="fs-latitude" name="latitude">
-                                        <input type="hidden" id="fs-longitude" name="longitude">
-                                    </div>
-                                </div>
-
-                                <div class="fs-field fs-full">
-                                    <label for="fs-notes">Field Notes / Remarks (Optional)</label>
-                                    <textarea id="fs-notes" name="notes" rows="2" placeholder="Optional household remarks, landmark, or verification notes..."></textarea>
-                                </div>
-                            </div>
-
-                            <div class="fs-dup-warning" id="fs-dup-warning" hidden>
-                                <div id="fs-dup-warning-text" style="font-weight: 600; margin-bottom: 6px;"></div>
-                                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
-                                    <input type="checkbox" id="fs-allow-dup-checkbox" name="allow_duplicate">
-                                    <span>Confirm this is a different resident (override duplicate warning)</span>
-                                </label>
-                            </div>
-
-                            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap;">
-                                <button type="button" class="outline-button" id="fs-reset-form-btn">Clear Form</button>
-                                <button type="submit" class="primary-button" id="fs-submit-survey-btn">
-                                    <i data-lucide="cloud-upload"></i> Submit &amp; Sync to Central Database
-                                </button>
-                            </div>
-                        </form>
-                    </section>
-
-                    <!-- Tab 2: Campaigns & Progress Monitoring -->
-                    <section id="fs-pane-campaigns" style="margin-top: 20px; display: flex; flex-direction: column; gap: 18px;" hidden>
-                        <section class="data-panel" style="margin: 0;">
-                            <div class="panel-heading" style="margin-bottom: 14px;">
-                                <h2>Survey Campaigns &amp; Collector Assignments</h2>
-                                <span id="fs-campaigns-count" style="font-size: 12.5px; color: #64748B;">0 campaigns</span>
-                            </div>
-                            <div class="fs-campaign-grid" id="fs-campaigns-list" style="margin-bottom: 0;">
-                                <div class="empty-state">Loading survey campaigns...</div>
-                            </div>
-                        </section>
-
-                        <section class="data-panel" style="margin: 0;">
-                            <div class="panel-heading" style="margin-bottom: 12px;">
-                                <h2>Recent Field Survey Submissions</h2>
-                                <span id="fs-responses-count" style="font-size: 12.5px; color: #64748B;">0 records</span>
-                            </div>
-                            <div class="resident-table-wrap">
-                                <table class="resident-table">
-                                    <thead>
-                                        <tr>
-                                            <th>RESIDENT</th>
-                                            <th>HOUSEHOLD</th>
-                                            <th>PUROK / ADDRESS</th>
-                                            <th>GPS TAG</th>
-                                            <th>CONSENT</th>
-                                            <th>COLLECTOR</th>
-                                            <th>SUBMITTED</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="fs-responses-tbody">
-                                        <tr><td colspan="7" style="text-align: center; color: #64748B; padding: 20px;">No field survey submissions yet.</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
-                    </section>
-
-                    <!-- Create Survey Campaign Modal (Barangay Captain / Secretary) -->
-                    <div class="fs-modal-overlay" id="fs-campaign-modal" hidden>
-                        <div class="fs-modal-box">
-                            <div class="fs-modal-head">
-                                <h2>Create Field Survey Campaign</h2>
-                                <button type="button" class="icon-button" id="fs-close-campaign-modal" aria-label="Close"><i data-lucide="x"></i></button>
-                            </div>
-                            <form id="fs-campaign-form" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;">
-                                <div class="fs-field">
-                                    <label for="fsc-title">Campaign Title *</label>
-                                    <input type="text" id="fsc-title" name="title" placeholder="e.g., Q4 2026 Purok 1 Household Census" required>
-                                </div>
-                                <div class="fs-form-grid">
-                                    <div class="fs-field">
-                                        <label for="fsc-purok">Target Purok</label>
-                                        <select id="fsc-purok" name="target_purok">
-                                            <option value="All Puroks">All Puroks</option>
-                                            <option value="Purok 1">Purok 1</option>
-                                            <option value="Purok 2">Purok 2</option>
-                                            <option value="Purok 3">Purok 3</option>
-                                            <option value="Purok 4">Purok 4</option>
-                                            <option value="Purok 5">Purok 5</option>
-                                            <option value="Purok 6">Purok 6</option>
-                                            <option value="Purok 7">Purok 7</option>
-                                        </select>
-                                    </div>
-                                    <div class="fs-field">
-                                        <label for="fsc-target">Target Households *</label>
-                                        <input type="number" id="fsc-target" name="target_households" min="1" max="50000" value="50" required>
-                                    </div>
-                                </div>
-                                <div class="fs-form-grid">
-                                    <div class="fs-field">
-                                        <label for="fsc-collector">Assign Collector / Official</label>
-                                        <select id="fsc-collector" name="assigned_collector">
-                                            <option value="">Any Authorized Official / Collector</option>
-                                        </select>
-                                    </div>
-                                    <div class="fs-field">
-                                        <label for="fsc-deadline">Target Deadline</label>
-                                        <input type="date" id="fsc-deadline" name="deadline">
-                                    </div>
-                                </div>
-                                <div class="fs-field">
-                                    <label for="fsc-desc">Instructions / Description</label>
-                                    <textarea id="fsc-desc" name="description" rows="2" placeholder="Optional scope or collector instructions..."></textarea>
-                                </div>
-                                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px;">
-                                    <button type="button" class="outline-button" id="fs-cancel-campaign-modal">Cancel</button>
-                                    <button type="submit" class="primary-button">Create &amp; Assign Campaign</button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="doc-duty-official-wrap" style="display:inline-flex;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;height:40px;box-shadow:0 1px 2px rgba(15,23,42,0.04);" title="Active Barangay Official on Duty shown under Attested by on Certificate of Indigency"><i data-lucide="user-check" style="width:15px;height:15px;color:#1D4ED8;flex-shrink:0;"></i><span style="font-size:11.5px;font-weight:600;color:#64748B;white-space:nowrap;">Official on Duty:</span><select id="doc-duty-official-select" aria-label="Barangay Official on Duty for Certificate of Indigency" style="border:none;outline:none;background:transparent;font-size:12.5px;font-weight:600;color:#0F172A;cursor:pointer;max-width:210px;"><option value="">Auto (Available Official)</option></select></div><button class="walkin-open-btn" type="button" id="open-walkin-doc-btn"><i data-lucide="file-plus-2"></i><span>Walk-In Request</span></button></div></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Walk-In">Walk-In</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
@@ -1244,7 +888,6 @@
                                             <option value="Security">Security</option>
                                             <option value="Auth">Auth</option>
                                             <option value="Residents">Residents</option>
-                                            <option value="Field Surveys">Field Surveys</option>
                                             <option value="Documents">Documents</option>
                                             <option value="Officials">Officials</option>
                                             <option value="Settings">Settings</option>
@@ -1541,6 +1184,7 @@
                                 <button type="button" class="settings-sub-tab" data-tab="arc-documents" data-arc-module="Documents"><i data-lucide="file-text"></i> Documents (<span id="arc-count-documents">0</span>)</button>
                                 <button type="button" class="settings-sub-tab" data-tab="arc-announcements" data-arc-module="Announcements"><i data-lucide="bell"></i> Announcements (<span id="arc-count-announcements">0</span>)</button>
                                 <button type="button" class="settings-sub-tab" data-tab="arc-officials" data-arc-module="Manage Officials"><i data-lucide="user-round-cog"></i> Officials (<span id="arc-count-officials">0</span>)</button>
+                                <button type="button" class="settings-sub-tab" data-tab="arc-deceased" data-arc-module="Residents"><i data-lucide="user-x"></i> Deceased (<span id="arc-count-deceased">0</span>)</button>
                             </div>
                             <div class="settings-sub-body">
                                 <div class="settings-tab-pane" id="arc-residents">
@@ -1629,6 +1273,27 @@
                                                 </tr>
                                             </thead>
                                             <tbody id="arc-officials-tbody"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <div class="settings-tab-pane" id="arc-deceased" hidden>
+                                    <div class="settings-section-bar">
+                                        <div>
+                                            <strong>Deceased Residents</strong>
+                                            <small>Residents marked as Deceased. Stored separately from active population counts.</small>
+                                        </div>
+                                    </div>
+                                    <div style="overflow-x: auto;">
+                                        <table class="settings-roles-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Resident Name</th>
+                                                    <th>Age / Sex</th>
+                                                    <th>Address &amp; Household</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="arc-deceased-tbody"></tbody>
                                         </table>
                                     </div>
                                 </div>
@@ -1811,11 +1476,13 @@
 
                 <div class="form-row">
                     <label>Date of Birth
-                        <input name="date_of_birth" id="resident-dob-input" type="date">
+                        <input name="date_of_birth" id="resident-dob-input" type="date" min="1900-01-01" required>
                     </label>
-                    <label>Age
-                        <input name="age" id="resident-age-input" type="number" min="0" max="120" required placeholder="e.g. 34">
-                    </label>
+                    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #334155;">
+                        <span>Age (Auto-computed)</span>
+                        <input name="age" id="resident-age-input" type="hidden" value="">
+                        <div id="resident-age-display" aria-live="polite" style="width: 100%; height: 42px; padding: 0 12px; border: 1px solid #CBD5E1; border-radius: 9px; font-size: 14px; background: #F1F5F9; color: #64748B; font-weight: 600; display: flex; align-items: center; pointer-events: none; user-select: none; -webkit-user-select: none;">Auto-computed from DOB</div>
+                    </div>
                 </div>
 
                 <div class="form-row">
@@ -1871,6 +1538,7 @@
                             <option value="Concrete">Concrete</option>
                             <option value="Semi-Concrete">Semi-Concrete</option>
                             <option value="Light Materials">Light Materials</option>
+                            <option value="Boarding House">Boarding House</option>
                         </select>
                     </label>
                 </div>
@@ -1884,14 +1552,30 @@
                     </label>
                 </div>
 
-                <label>Status
-                    <select name="status" id="resident-status-select">
-                        <option value="Verified">Verified</option>
-                        <option value="Pending" selected>Pending</option>
-                        <option value="Inactive">Inactive</option>
-                    </select>
-                    <small id="resident-status-hint" style="display: none; color: #64748B; font-size: 11.5px; margin-top: 4px; font-weight: 500;"></small>
-                </label>
+                <div class="form-row" style="align-items: start;">
+                    <label id="resident-religion-field">Religion
+                        <select name="religion">
+                            <option value="">Not specified</option>
+                            <option value="Roman Catholic">Roman Catholic</option>
+                            <option value="Islam / Muslim">Islam / Muslim</option>
+                            <option value="Iglesia ni Cristo">Iglesia ni Cristo</option>
+                            <option value="Born Again / Evangelical">Born Again / Evangelical</option>
+                            <option value="Protestant">Protestant</option>
+                            <option value="Seventh-day Adventist">Seventh-day Adventist</option>
+                            <option value="Aglipayan">Aglipayan</option>
+                            <option value="Buddhist">Buddhist</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </label>
+                    <label id="resident-status-field" style="display: none;">Status
+                        <select name="status" id="resident-status-select">
+                            <option value="Active" selected>Active</option>
+                            <option value="Inactive">Inactive (Archive)</option>
+                            <option value="Deceased">Deceased (Move to Archives)</option>
+                        </select>
+                        <small id="resident-status-hint" style="display: none; color: #64748B; font-size: 11.5px; margin-top: 4px; font-weight: 500;"></small>
+                    </label>
+                </div>
 
                 <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px;">
                     <span style="display: block; font-size: 12px; font-weight: 700; color: #0B2545; margin-bottom: 8px;">Special Sectors &amp; Classifications</span>
@@ -1943,12 +1627,51 @@
             </div>
             <div class="res-view-sectors" id="res-view-sectors"></div>
             <div class="res-view-grid" id="res-view-grid"></div>
-            <div class="res-view-footer">
+            <div class="res-view-footer" style="flex-wrap: wrap; gap: 8px;">
                 <button type="button" class="outline-button" id="res-view-household-btn" style="margin-right: auto; display: none;"><i data-lucide="home" style="width:14px;height:14px;"></i> View Household</button>
+                <button type="button" class="outline-button" id="res-view-resend-email-btn" style="display: none; color: #1D4ED8; border-color: #BFDBFE; background: #EFF6FF;"><i data-lucide="mail" style="width:14px;height:14px;"></i> Resend Confirmation Email</button>
+                <button type="button" class="outline-button" id="res-view-issue-creds-btn" style="display: none; color: #059669; border-color: #A7F3D0; background: #ECFDF5;"><i data-lucide="key-round" style="width:14px;height:14px;"></i> Issue Login Credentials</button>
                 <button type="button" class="outline-button res-view-close">Close</button>
                 <button type="button" class="primary-button" id="res-view-verify-btn" style="display: none; background: #059669; border-color: #047857;"><i data-lucide="check-circle-2" style="width:14px;height:14px;"></i> Verify Resident</button>
                 <button type="button" class="outline-button" id="res-view-archive-btn" style="color: #B45309; border-color: #FDE68A; background: #FFFBEB;"><i data-lucide="archive" style="width:14px;height:14px;"></i> <span>Archive</span></button>
                 <button type="button" class="primary-button" id="res-view-edit-btn"><i data-lucide="edit-3" style="width:14px;height:14px;"></i> Edit Resident</button>
+            </div>
+        </div>
+    </div>
+    <!-- Secure In-Person Resident Credential Handover Modal (One-Time Temporary Password) -->
+    <div class="modal" id="resident-credentials-modal" hidden>
+        <div class="modal-card" style="max-width: 480px; width: 94%;">
+            <div class="modal-heading" style="margin-bottom: 12px;">
+                <div>
+                    <h2 style="display:flex;align-items:center;gap:8px;font-size:17px;color:#0B2545;">
+                        <i data-lucide="key-round" style="color:#059669;"></i> Resident Login Credentials
+                    </h2>
+                    <p style="margin:4px 0 0;font-size:12.5px;color:#64748B;">For personal handover at the Barangay Office only.</p>
+                </div>
+                <button type="button" class="modal-close res-creds-close" aria-label="Close credentials dialog"><i data-lucide="x"></i></button>
+            </div>
+            <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;color:#065F46;">
+                <strong>Security Notice:</strong> This temporary password is shown <strong>once</strong> and is never stored in plain text or sent via email. The resident will be required to change it on their first login.
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+                <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;padding:10px 12px;">
+                    <small style="display:block;font-size:11px;font-weight:700;color:#64748B;">RESIDENT</small>
+                    <strong id="res-creds-name" style="font-size:14px;color:#0F172A;">—</strong>
+                </div>
+                <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;padding:10px 12px;">
+                    <small style="display:block;font-size:11px;font-weight:700;color:#64748B;">LOGIN EMAIL</small>
+                    <strong id="res-creds-email" style="font-size:14px;color:#0F172A;font-family:'JetBrains Mono',monospace;">—</strong>
+                </div>
+                <div style="background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:9px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <div>
+                        <small style="display:block;font-size:11px;font-weight:700;color:#B45309;">ONE-TIME TEMPORARY PASSWORD</small>
+                        <strong id="res-creds-password" style="font-size:16px;color:#0B2545;font-family:'JetBrains Mono',monospace;letter-spacing:0.04em;">—</strong>
+                    </div>
+                    <button type="button" class="outline-button" id="res-creds-copy-btn" style="height:34px;font-size:12px;padding:0 12px;">Copy</button>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+                <button type="button" class="primary-button res-creds-close">Done</button>
             </div>
         </div>
     </div>
@@ -1983,7 +1706,15 @@
                         </div>
                     </div>
                 </div>
-                <div id="family-banner-stats" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;"></div>
+                <div id="family-banner-stats" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;"></div>
+            </div>
+
+            <!-- Families Inside This Household (Family 1, Family 2 only if present) -->
+            <div id="household-families-bar" class="household-families-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px;">
+                <div id="household-family-tabs" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;"></div>
+                <button type="button" class="outline-button" id="household-add-family-btn" style="height: 30px; padding: 0 10px; font-size: 11.5px; font-weight: 700; color: #0D9488; border-color: #99F6E4; background: #F0FDFA; display: inline-flex; align-items: center; gap: 5px;">
+                    <i data-lucide="plus" style="width: 13px; height: 13px;"></i> <span id="household-add-family-label">Add Family 2</span>
+                </button>
             </div>
 
             <!-- Household Members Roster -->
@@ -2733,6 +2464,27 @@
                         <option value="Barangay Officials">Barangay Officials</option>
                     </select>
                 </div>
+                <div class="ann-field">
+                    <div class="ann-field-head">
+                        <label for="ann-image-input">Picture / Poster (Optional)</label>
+                        <span class="ann-counter">Max 10 MB · JPG, PNG, WEBP, GIF</span>
+                    </div>
+                    <input id="ann-image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+                    <div class="ann-upload-dropzone" id="ann-upload-dropzone" role="button" tabindex="0" aria-label="Upload announcement picture">
+                        <i data-lucide="image-plus"></i>
+                        <div>
+                            <strong>Click to upload a picture</strong>
+                            <small>or drag and drop here (up to 10 MB)</small>
+                        </div>
+                    </div>
+                    <div class="ann-image-preview" id="ann-image-preview" hidden>
+                        <img id="ann-image-preview-img" src="" alt="Announcement picture preview">
+                        <div class="ann-image-preview-meta">
+                            <span id="ann-image-preview-name">Attached picture</span>
+                            <button type="button" class="ann-remove-img-btn" id="ann-remove-img-btn"><i data-lucide="trash-2"></i> Remove</button>
+                        </div>
+                    </div>
+                </div>
                 <div class="ann-toggles-row">
                     <div class="ann-toggle-col">
                         <label class="ann-switch-wrap">
@@ -2883,7 +2635,8 @@
         const smartBarangayTime = window.smartBarangayTime;
         smartBarangayTime.startLiveClock({ syncSelector: '#dashboard-sync-time', monthSelector: '#official-resolved-month' });
         smartBarangayTime.startLiveClock({ syncSelector: '#official-sync-time' });
-        document.querySelector('#registration-range').textContent = smartBarangayTime.formatCurrentMonthRange();
+        const registrationRangeEl = document.querySelector('#registration-range');
+        if (registrationRangeEl) registrationRangeEl.textContent = smartBarangayTime.formatCurrentMonthRange();
         let currentRole = document.body.dataset.dashboardRole || null;
         let currentUserData = null;
         const sessionLoginDate = new Date();
@@ -3107,54 +2860,36 @@
                 ? Boolean(canVerifyResidentsFlag)
                 : ['super_admin', 'admin'].includes(currentRole)
         );
-        const configureResidentStatusField = (mode = 'create', currentStatus = 'Pending') => {
+        const configureResidentStatusField = (mode = 'create', currentStatus = 'Active') => {
+            const statusField = document.querySelector('#resident-status-field');
+            const religionField = document.querySelector('#resident-religion-field');
             const statusSel = document.querySelector('#resident-status-select') || document.querySelector('#resident-form select[name="status"]');
             const hintEl = document.querySelector('#resident-status-hint');
             if (!statusSel) return;
-            const isAdmin = canVerifyResidents();
-            const normCurrent = ['Verified', 'Pending', 'Inactive'].includes(currentStatus) ? currentStatus : 'Pending';
-            if (isAdmin) {
-                statusSel.innerHTML = [
-                    '<option value="Verified">Verified</option>',
-                    '<option value="Pending">Pending</option>',
-                    '<option value="Inactive">Inactive</option>'
-                ].join('');
-                statusSel.value = mode === 'edit' ? normCurrent : 'Pending';
+            const mapped = (currentStatus === 'Verified' || currentStatus === 'Pending' || !currentStatus) ? 'Active' : currentStatus;
+            const normCurrent = ['Active', 'Inactive', 'Deceased'].includes(mapped) ? mapped : 'Active';
+            if (mode === 'create') {
+                statusSel.innerHTML = '<option value="Active" selected>Active</option>';
+                statusSel.value = 'Active';
+                if (statusField) statusField.style.display = 'none';
+                if (religionField) religionField.style.gridColumn = '1 / -1';
                 if (hintEl) {
                     hintEl.style.display = 'none';
                     hintEl.textContent = '';
                 }
                 return;
             }
-            if (mode === 'create') {
-                statusSel.innerHTML = '<option value="Pending" selected>Pending (Awaiting Admin Verification)</option>';
-                statusSel.value = 'Pending';
-                if (hintEl) {
-                    hintEl.textContent = 'New residents are saved as Pending. Only Admins can verify residents.';
-                    hintEl.style.display = 'block';
-                }
-                return;
-            }
-            if (normCurrent === 'Verified') {
-                statusSel.innerHTML = [
-                    '<option value="Verified">Verified (Admin Verified)</option>',
-                    '<option value="Inactive">Inactive (Archive)</option>'
-                ].join('');
-                statusSel.value = 'Verified';
-                if (hintEl) {
-                    hintEl.textContent = 'Only Admins can verify residents. You may keep Verified or set to Inactive (Archive).';
-                    hintEl.style.display = 'block';
-                }
-            } else {
-                statusSel.innerHTML = [
-                    '<option value="Pending">Pending</option>',
-                    '<option value="Inactive">Inactive (Archive)</option>'
-                ].join('');
-                statusSel.value = normCurrent === 'Inactive' ? 'Inactive' : 'Pending';
-                if (hintEl) {
-                    hintEl.textContent = 'Only Admins can verify pending or inactive residents. You may keep Pending or archive (Inactive).';
-                    hintEl.style.display = 'block';
-                }
+            if (statusField) statusField.style.display = '';
+            if (religionField) religionField.style.gridColumn = '';
+            statusSel.innerHTML = [
+                '<option value="Active">Active</option>',
+                '<option value="Inactive">Inactive (Archive)</option>',
+                '<option value="Deceased">Deceased (Move to Archives)</option>'
+            ].join('');
+            statusSel.value = normCurrent;
+            if (hintEl) {
+                hintEl.style.display = 'none';
+                hintEl.textContent = '';
             }
         };
         const applyRoleAccess = async () => {
@@ -3168,7 +2903,7 @@
                 : ['super_admin', 'admin'].includes(currentRole);
             allowedAccessSet = new Set([...(result.access || []), 'Profile']);
             roleAccessLoaded = true;
-            configureResidentStatusField('create', 'Pending');
+            configureResidentStatusField('create', 'Active');
             document.querySelectorAll('.nav-item[data-section]').forEach((item) => {
                 const sec = item.dataset.section;
                 item.hidden = !allowedAccessSet.has(sec);
@@ -3624,6 +3359,7 @@
         const setRegistrationStatus = (state, hasData) => {
             const chart = document.querySelector('#registration-chart');
             const status = document.querySelector('#registration-status');
+            if (!chart || !status) return;
             chart.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
             if (state === 'loading') {
                 status.textContent = 'Loading registration data...';
@@ -3669,6 +3405,7 @@
             });
         };
         const renderRegistrationChart = (registrations, state = 'ready') => {
+            if (!document.querySelector('#registration-chart')) return;
             const rawLabels = Array.isArray(registrations.labels) ? registrations.labels : [];
             const rawRegistered = Array.isArray(registrations.registered) ? registrations.registered : [];
             const pointCount = Math.max(rawLabels.length, rawRegistered.length, 1);
@@ -3724,8 +3461,17 @@
             };
             setDashboardValue('dashboard-total-residents', summary.total_residents);
             setDashboardValue('dashboard-households', summary.households);
+            setDashboardValue('dashboard-families', summary.families_in_household ?? summary.households);
+            setDashboardValue('dashboard-boarding-house', summary.boarding_house ?? (summary.sector_stats && summary.sector_stats.boarding_house) ?? 0);
+            setDashboardValue('dashboard-pwd', (summary.sector_stats && summary.sector_stats.pwd) ?? 0);
+            setDashboardValue('dashboard-solo-parents', (summary.sector_stats && summary.sector_stats.solo_parent) ?? 0);
+            setDashboardValue('dashboard-seniors', (summary.sector_stats && summary.sector_stats.senior) ?? 0);
+            setDashboardValue('dashboard-4ps', (summary.sector_stats && summary.sector_stats.four_ps) ?? 0);
+            setDashboardValue('dashboard-minors', (summary.sector_stats && summary.sector_stats.minors) ?? 0);
+            setDashboardValue('dashboard-pregnant', (summary.sector_stats && summary.sector_stats.pregnant) ?? 0);
             setDashboardValue('dashboard-documents', summary.documents_issued);
             setDashboardValue('dashboard-concerns', summary.open_concerns);
+            setDashboardValue('dashboard-deceased', summary.deceased_residents ?? 0);
             updateSidebarConcernsCount(summary.open_concerns || 0);
             renderRegistrationChart(summary.registrations, options.registrationState || 'ready');
 
@@ -6208,6 +5954,11 @@
                        </div>`
                     : '';
 
+                const annImageUrl = String(record.image_url || '').trim();
+                const annImageHtml = annImageUrl
+                    ? `<a class="ann-card-media" href="${escapeHtml(annImageUrl)}" target="_blank" rel="noopener" title="Click to view full image"><img src="${escapeHtml(annImageUrl)}" alt="${escapeHtml(record.title || 'Announcement picture')}" loading="lazy"></a>`
+                    : '';
+
                 return `
                     <article class="ann-card${isUrgent ? ' is-urgent' : ''}${st === 'Archived' ? ' is-archived-card' : ''}">
                         <div class="ann-card-top">
@@ -6216,6 +5967,7 @@
                         </div>
                         <h3 class="ann-card-title">${escapeHtml(record.title || 'Untitled Announcement')}</h3>
                         ${fullDesc ? `<p class="ann-card-desc">${escapeHtml(visibleDesc)}${readMoreBtn}</p>` : ''}
+                        ${annImageHtml}
                         <div class="ann-card-meta">By ${escapeHtml(record.author || 'Barangay Administration')} · ${escapeHtml(formatAnnDate(record.published_at || record.created_at))} · ${escapeHtml(record.audience || 'All Residents')}</div>
                     </article>
                 `;
@@ -6244,6 +5996,86 @@
         const annDescCounter = document.querySelector('#ann-desc-counter');
         const annModalTitle = document.querySelector('#ann-modal-title');
         const annSubmitBtn = document.querySelector('#ann-submit-btn');
+        const annImageInput = document.querySelector('#ann-image-input');
+        const annUploadDropzone = document.querySelector('#ann-upload-dropzone');
+        const annImagePreview = document.querySelector('#ann-image-preview');
+        const annImagePreviewImg = document.querySelector('#ann-image-preview-img');
+        const annImagePreviewName = document.querySelector('#ann-image-preview-name');
+        const annRemoveImgBtn = document.querySelector('#ann-remove-img-btn');
+        const ANN_MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB standard photo upload limit
+        let annPendingImageFile = null;
+        let annExistingImageUrl = '';
+        let annPreviewObjectUrl = null;
+
+        const clearAnnouncementImageState = () => {
+            annPendingImageFile = null;
+            annExistingImageUrl = '';
+            if (annPreviewObjectUrl) {
+                URL.revokeObjectURL(annPreviewObjectUrl);
+                annPreviewObjectUrl = null;
+            }
+            if (annImageInput) annImageInput.value = '';
+            if (annImagePreviewImg) annImagePreviewImg.src = '';
+            if (annImagePreview) annImagePreview.hidden = true;
+            if (annUploadDropzone) annUploadDropzone.hidden = false;
+        };
+
+        const showAnnouncementImagePreview = (src, labelText) => {
+            if (annImagePreviewImg) annImagePreviewImg.src = src;
+            if (annImagePreviewName) annImagePreviewName.textContent = labelText || 'Attached picture';
+            if (annImagePreview) annImagePreview.hidden = false;
+            if (annUploadDropzone) annUploadDropzone.hidden = true;
+            lucide.createIcons();
+        };
+
+        const handleAnnouncementImageSelection = (file) => {
+            if (!file) return;
+            const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
+            if (!allowedTypes.includes(String(file.type || '').toLowerCase())) {
+                showToast('Please select a JPG, PNG, WEBP, or GIF image.');
+                if (annImageInput) annImageInput.value = '';
+                return;
+            }
+            if (file.size > ANN_MAX_IMAGE_BYTES) {
+                const mb = (file.size / (1024 * 1024)).toFixed(1);
+                showToast(`Image is ${mb} MB. Maximum allowed size is 10 MB.`);
+                if (annImageInput) annImageInput.value = '';
+                return;
+            }
+            if (annPreviewObjectUrl) URL.revokeObjectURL(annPreviewObjectUrl);
+            annPendingImageFile = file;
+            annPreviewObjectUrl = URL.createObjectURL(file);
+            const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+            showAnnouncementImagePreview(annPreviewObjectUrl, `${file.name} (${sizeMb} MB)`);
+        };
+
+        annUploadDropzone?.addEventListener('click', () => annImageInput?.click());
+        annUploadDropzone?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                annImageInput?.click();
+            }
+        });
+        annUploadDropzone?.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            annUploadDropzone.classList.add('is-dragover');
+        });
+        annUploadDropzone?.addEventListener('dragleave', () => {
+            annUploadDropzone.classList.remove('is-dragover');
+        });
+        annUploadDropzone?.addEventListener('drop', (e) => {
+            e.preventDefault();
+            annUploadDropzone.classList.remove('is-dragover');
+            const file = e.dataTransfer?.files?.[0];
+            if (file) handleAnnouncementImageSelection(file);
+        });
+        annImageInput?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (file) handleAnnouncementImageSelection(file);
+        });
+        annRemoveImgBtn?.addEventListener('click', () => {
+            clearAnnouncementImageState();
+        });
 
         const syncAnnouncementCounters = () => {
             if (annTitleCounter && annTitleInput) annTitleCounter.textContent = `${annTitleInput.value.length}/80`;
@@ -6255,6 +6087,7 @@
         const openAnnouncementModal = (existingRecord = null) => {
             if (!announcementModal || !announcementForm) return;
             announcementForm.reset();
+            clearAnnouncementImageState();
             if (existingRecord) {
                 annEditIdInput.value = String(existingRecord.id);
                 annTitleInput.value = existingRecord.title || '';
@@ -6269,6 +6102,10 @@
                 annAudienceInput.value = aud;
                 annUrgentToggle.checked = Boolean(existingRecord.is_urgent) || String(existingRecord.category || '').toLowerCase() === 'emergency';
                 annPinToggle.checked = Boolean(existingRecord.is_pinned);
+                if (existingRecord.image_url) {
+                    annExistingImageUrl = String(existingRecord.image_url);
+                    showAnnouncementImagePreview(annExistingImageUrl, 'Current attached picture');
+                }
                 if (annModalTitle) annModalTitle.textContent = 'Edit announcement';
                 if (annSubmitBtn) annSubmitBtn.textContent = 'Save Changes';
             } else {
@@ -6322,9 +6159,25 @@
             }
             if (annSubmitBtn) {
                 annSubmitBtn.disabled = true;
-                annSubmitBtn.textContent = editId ? 'Saving...' : 'Publishing...';
+                annSubmitBtn.textContent = annPendingImageFile ? 'Uploading image...' : (editId ? 'Saving...' : 'Publishing...');
             }
             try {
+                let finalImageUrl = annExistingImageUrl || '';
+                if (annPendingImageFile) {
+                    const fd = new FormData();
+                    fd.append('image', annPendingImageFile);
+                    const upResp = await fetch('/api/announcements/upload-image', {
+                        method: 'POST',
+                        body: fd,
+                    });
+                    const upRes = await upResp.json().catch(() => ({}));
+                    if (!upResp.ok) throw new Error(upRes.error || 'Could not upload announcement image');
+                    finalImageUrl = upRes.image_url || '';
+                }
+                if (finalImageUrl || editId) {
+                    payload.image_url = finalImageUrl || null;
+                }
+                if (annSubmitBtn) annSubmitBtn.textContent = editId ? 'Saving...' : 'Publishing...';
                 const url = editId ? `/api/announcements/${encodeURIComponent(editId)}` : '/api/announcements';
                 const method = editId ? 'PATCH' : 'POST';
                 const resp = await fetch(url, {
@@ -6335,6 +6188,7 @@
                 const res = await resp.json();
                 if (!resp.ok) throw new Error(res.error || 'Could not save announcement');
                 if (announcementModal) announcementModal.hidden = true;
+                clearAnnouncementImageState();
                 delete pageData.Announcements;
                 await loadPageData('Announcements');
                 loadNotifications();
@@ -7168,7 +7022,6 @@
         const RBAC_MODULES = [
             { key: 'Dashboard', label: 'Dashboard', desc: 'Overview metrics & analytics', icon: 'home' },
             { key: 'Residents', label: 'Residents', desc: 'Resident registry & households', icon: 'users' },
-            { key: 'Field Surveys', label: 'Field Surveys', desc: 'House-to-house survey & GPS tagging', icon: 'clipboard-list' },
             { key: 'Manage Officials', label: 'Officials', desc: 'Register & manage officials', icon: 'user-round-cog' },
             { key: 'Documents', label: 'Documents', desc: 'Verify & issue certificates', icon: 'file-text' },
             { key: 'Concerns', label: 'Concerns', desc: 'Track & resolve concerns', icon: 'megaphone' },
@@ -7699,7 +7552,8 @@
                 'arc-residents': allowRes,
                 'arc-documents': allowDoc,
                 'arc-announcements': allowAnn,
-                'arc-officials': allowOff
+                'arc-officials': allowOff,
+                'arc-deceased': allowRes
             };
             let firstVisibleTab = null;
             let activeVisible = false;
@@ -7725,13 +7579,15 @@
             const anns = (annResp && annResp.ok) ? ((await annResp.json()).data || []) : [];
             const offs = (offResp && offResp.ok) ? ((await offResp.json()).data || []) : [];
 
-            const arcResidents = residents.filter((r) => String(r.status || '').trim().toLowerCase() === 'inactive');
+            const deceasedResidents = residents.filter((r) => Boolean(r.is_deceased) || String(r.status || '').trim().toLowerCase() === 'deceased');
+            const arcResidents = residents.filter((r) => String(r.status || '').trim().toLowerCase() === 'inactive' && !r.is_deceased);
             const arcDocs = docs.filter((d) => ['rejected', 'archived'].includes(String(getEffectiveDocStatus(d) || '').trim().toLowerCase()));
             const arcAnns = anns.filter((a) => ['archived', 'expired'].includes(String(a.status || '').trim().toLowerCase()));
             const arcOffs = offs.filter((o) => String(o.status || '').trim().toLowerCase() === 'archived');
 
             const setCnt = (id, val) => { const el = document.querySelector(id); if (el) el.textContent = val; };
             setCnt('#arc-count-residents', arcResidents.length);
+            setCnt('#arc-count-deceased', deceasedResidents.length);
             setCnt('#arc-count-documents', arcDocs.length);
             setCnt('#arc-count-announcements', arcAnns.length);
             setCnt('#arc-count-officials', arcOffs.length);
@@ -7755,6 +7611,19 @@
                         </tr>
                     `).join('')
                     : '<tr><td colspan="4" class="empty-state">No archived residents found.</td></tr>';
+            }
+
+            const decTbody = document.querySelector('#arc-deceased-tbody');
+            if (decTbody) {
+                decTbody.innerHTML = deceasedResidents.length
+                    ? deceasedResidents.map((r) => `
+                        <tr>
+                            <td><strong>${escapeHtml(r.full_name || 'Resident')}</strong></td>
+                            <td>${escapeHtml(r.age ? `${r.age} yrs · ` : '')}${escapeHtml(r.gender || '—')}</td>
+                            <td>${escapeHtml(r.address || '—')}${r.household && r.household !== 'UNASSIGNED' ? ` · HH ${escapeHtml(r.household)}` : ''}</td>
+                        </tr>
+                    `).join('')
+                    : '<tr><td colspan="3" class="empty-state">No deceased residents recorded.</td></tr>';
             }
 
             const docTbody = document.querySelector('#arc-documents-tbody');
@@ -7824,7 +7693,7 @@
             if (resBtn) {
                 const id = resBtn.dataset.arcRestoreResident;
                 const label = resBtn.dataset.arcLabel || 'this resident';
-                const restoreStatus = canVerifyResidents() ? 'Verified' : 'Pending';
+                const restoreStatus = 'Active';
                 const ok = await showConfirmModal({
                     title: 'Restore Resident?',
                     message: restoreStatus === 'Verified'
@@ -7839,7 +7708,7 @@
                 const resp = await fetch(`/api/residents/${encodeURIComponent(id)}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status: restoreStatus })
+                    body: JSON.stringify({ status: restoreStatus, is_deceased: false })
                 });
                 if (resp.ok) {
                     showToast(`${label} restored to ${restoreStatus}`);
@@ -8265,7 +8134,11 @@
             });
         };
 
-        const getActiveResidents = () => residentData.filter((r) => String(r.status || '').trim().toLowerCase() !== 'inactive');
+        const getActiveResidents = () => residentData.filter((r) =>
+            String(r.status || '').trim().toLowerCase() !== 'inactive' &&
+            String(r.status || '').trim().toLowerCase() !== 'deceased' &&
+            !r.is_deceased
+        );
 
         const renderDemographicCounts = () => {
             recomputeFamilyKeys();
@@ -8281,7 +8154,16 @@
             const pregnant = activeList.filter((r) => r.is_pregnant).length;
             const youngparent = activeList.filter((r) => r.is_young_parent).length;
             const fourPs = activeList.filter((r) => r.is_4ps).length;
+            const boardingHouse = activeList.filter((r) =>
+                String(r.residence_type || '').toLowerCase().includes('boarding') ||
+                String(r.sector || '').toLowerCase().includes('boarding')
+            ).length;
 
+            const uniqueHouseholdsSet = new Set(
+                activeList
+                    .map((r) => String(r.household || '').trim())
+                    .filter((h) => h && h.toUpperCase() !== 'UNASSIGNED')
+            );
             const householdsSet = new Set(
                 activeList
                     .map((r) => r.family_key)
@@ -8290,7 +8172,7 @@
 
             const countEl = (id, val) => {
                 const el = document.querySelector(id);
-                if (el) el.textContent = val;
+                if (el) el.textContent = Number(val || 0).toLocaleString();
             };
 
             countEl('#count-all', total);
@@ -8309,6 +8191,19 @@
             countEl('#residents-households', householdsSet.size);
             countEl('#residents-verified', activeList.filter((r) => r.status === 'Verified').length);
             countEl('#residents-pending', activeList.filter((r) => r.status === 'Pending').length);
+
+            // Keep Dashboard Hub cards synced live with residentData
+            countEl('#dashboard-total-residents', total);
+            countEl('#dashboard-households', uniqueHouseholdsSet.size);
+            countEl('#dashboard-families', householdsSet.size);
+            countEl('#dashboard-boarding-house', boardingHouse);
+            countEl('#dashboard-pwd', pwd);
+            countEl('#dashboard-solo-parents', soloparent);
+            countEl('#dashboard-seniors', seniors);
+            countEl('#dashboard-4ps', fourPs);
+            countEl('#dashboard-minors', kids);
+            countEl('#dashboard-pregnant', pregnant);
+            countEl('#dashboard-deceased', residentData.filter((r) => Boolean(r.is_deceased) || String(r.status || '').trim().toLowerCase() === 'deceased').length);
 
             const hhFilter = document.querySelector('#household-filter');
             if (hhFilter) {
@@ -8365,6 +8260,36 @@
         let selectedResidentToLink = null;
         let familySearchInitialized = false;
 
+        const getHouseholdFamilies = (hhNum, purokLabel) => {
+            recomputeFamilyKeys();
+            const activeList = getActiveResidents();
+            const normHh = String(hhNum || '').trim();
+            if (!normHh || normHh.toUpperCase() === 'UNASSIGNED') return [];
+            const inSameHh = activeList.filter((r) => {
+                const rHh = String(r.household || '').trim();
+                if (rHh !== normHh) return false;
+                if (purokLabel) {
+                    const rPurok = extractPurokLabel(r.address);
+                    if (rPurok && rPurok !== purokLabel) return false;
+                }
+                return true;
+            });
+            const byFamilyKey = new Map();
+            inSameHh.forEach((r) => {
+                const fKey = r.family_key || `${purokLabel || 'NO_PUROK'}::${normHh}::DEFAULT`;
+                if (!byFamilyKey.has(fKey)) byFamilyKey.set(fKey, []);
+                byFamilyKey.get(fKey).push(r);
+            });
+            return Array.from(byFamilyKey.entries()).map(([familyKey, members], idx) => ({
+                index: idx + 1,
+                label: `Family ${idx + 1}`,
+                familyKey,
+                members,
+                familyName: getFamilyName(members, familyKey),
+                leader: members.find((m) => m.is_head || m.household_role === 'Head') || members[0],
+            }));
+        };
+
         const openFamilyModal = (hh) => {
             if (!hh || hh === 'UNASSIGNED') {
                 showToast('This resident is not assigned to a family household.');
@@ -8379,13 +8304,18 @@
             const rawHhNum = (leader && leader.household && leader.household !== 'UNASSIGNED') ? leader.household : 'N/A';
             const purokLabel = extractPurokLabel(address);
             const resType = (leader && leader.residence_type) || (members.find((m) => m.residence_type)?.residence_type) || 'Concrete';
+            const householdFamilies = rawHhNum !== 'N/A' ? getHouseholdFamilies(rawHhNum, purokLabel) : [{ index: 1, label: 'Family 1', familyKey: hh, members, familyName, leader }];
+            const activeFamilyObj = householdFamilies.find((f) => f.familyKey === hh) || householdFamilies[0];
 
             const familyModal = document.querySelector('#family-modal');
-            document.querySelector('#family-banner-name').textContent = familyName;
+            document.querySelector('#family-banner-name').textContent = activeFamilyObj
+                ? `${familyName} · ${activeFamilyObj.label}`
+                : familyName;
             document.querySelector('#family-banner-address').textContent = address;
             const hhIdEl = document.querySelector('#family-banner-hh-id');
             if (hhIdEl) {
-                hhIdEl.textContent = [`Household Number: ${rawHhNum}`, purokLabel].filter(Boolean).join(' · ');
+                const famSummary = `${householdFamilies.length} ${householdFamilies.length === 1 ? 'Family' : 'Families'} in Household`;
+                hhIdEl.textContent = [`Household Number: ${rawHhNum}`, purokLabel, famSummary].filter(Boolean).join(' · ');
             }
             const resTypeEl = document.querySelector('#family-banner-res-type');
             if (resTypeEl) {
@@ -8416,22 +8346,52 @@
 
             const statsContainer = document.querySelector('#family-banner-stats');
             statsContainer.innerHTML = `
-                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
-                    <i data-lucide="users" style="width: 18px; height: 18px; color: #1D4ED8; margin-bottom: 4px;"></i>
+                <div style="background: #F0FDFA; border: 1px solid #99F6E4; border-radius: 12px; padding: 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+                    <i data-lucide="layers" style="width: 17px; height: 17px; color: #0D9488; margin-bottom: 4px;"></i>
+                    <strong style="font-size: 18px; font-weight: 800; color: #0B2545; line-height: 1.1;">${householdFamilies.length}</strong>
+                    <small style="font-size: 10.5px; color: #0F766E; font-weight: 600; margin-top: 2px;">${householdFamilies.length === 1 ? 'Family' : 'Families'}</small>
+                </div>
+                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+                    <i data-lucide="users" style="width: 17px; height: 17px; color: #1D4ED8; margin-bottom: 4px;"></i>
                     <strong style="font-size: 18px; font-weight: 800; color: #0B2545; line-height: 1.1;">${members.length}</strong>
-                    <small style="font-size: 11px; color: #64748B; font-weight: 600; margin-top: 2px;">Total Members</small>
+                    <small style="font-size: 10.5px; color: #64748B; font-weight: 600; margin-top: 2px;">Members</small>
                 </div>
-                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
-                    <i data-lucide="user" style="width: 18px; height: 18px; color: #1D4ED8; margin-bottom: 4px;"></i>
+                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+                    <i data-lucide="user" style="width: 17px; height: 17px; color: #1D4ED8; margin-bottom: 4px;"></i>
                     <strong style="font-size: 18px; font-weight: 800; color: #0B2545; line-height: 1.1;">${adults}</strong>
-                    <small style="font-size: 11px; color: #64748B; font-weight: 600; margin-top: 2px;">Adults</small>
+                    <small style="font-size: 10.5px; color: #64748B; font-weight: 600; margin-top: 2px;">Adults</small>
                 </div>
-                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
-                    <i data-lucide="baby" style="width: 18px; height: 18px; color: #1D4ED8; margin-bottom: 4px;"></i>
+                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+                    <i data-lucide="baby" style="width: 17px; height: 17px; color: #1D4ED8; margin-bottom: 4px;"></i>
                     <strong style="font-size: 18px; font-weight: 800; color: #0B2545; line-height: 1.1;">${kids}</strong>
-                    <small style="font-size: 11px; color: #64748B; font-weight: 600; margin-top: 2px;">Minors</small>
+                    <small style="font-size: 10.5px; color: #64748B; font-weight: 600; margin-top: 2px;">Minors</small>
                 </div>
             `;
+
+            // Render Family 1, Family 2 (only if present!) tabs inside this Household
+            const tabsWrap = document.querySelector('#household-family-tabs');
+            const addFamBtn = document.querySelector('#household-add-family-btn');
+            const addFamLabel = document.querySelector('#household-add-family-label');
+            if (tabsWrap) {
+                tabsWrap.innerHTML = householdFamilies.map((f) => {
+                    const isActive = f.familyKey === hh;
+                    return `<button type="button" class="household-fam-tab ${isActive ? 'is-active' : ''}" data-family-key="${escapeHtml(f.familyKey)}" style="height: 30px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid ${isActive ? '#1D4ED8' : '#CBD5E1'}; background: ${isActive ? '#1D4ED8' : '#FFFFFF'}; color: ${isActive ? '#FFFFFF' : '#334155'};">
+                        ${escapeHtml(f.label)}: ${escapeHtml(f.familyName)} (${f.members.length})
+                    </button>`;
+                }).join('');
+                tabsWrap.querySelectorAll('.household-fam-tab').forEach((btn) => {
+                    btn.addEventListener('click', () => openFamilyModal(btn.dataset.familyKey));
+                });
+            }
+            if (addFamLabel) {
+                addFamLabel.textContent = `Add Family ${householdFamilies.length + 1}`;
+            }
+            if (addFamBtn) {
+                addFamBtn.dataset.hhNumber = rawHhNum !== 'N/A' ? rawHhNum : '';
+                addFamBtn.dataset.hhAddress = address;
+                addFamBtn.dataset.hhResType = resType;
+                addFamBtn.dataset.nextFamilyIndex = String(householdFamilies.length + 1);
+            }
 
             const sortedMembers = [...members].sort((a, b) => {
                 const aHead = (a === leader || a.is_head || a.household_role === 'Head') ? 1 : 0;
@@ -8575,7 +8535,36 @@
                 document.querySelector('#resident-form [name="address"]').value = familyAddress;
                 document.querySelector('#resident-form [name="residence_type"]').value = familyResType;
                 document.querySelector('#resident-form [name="household_role"]').value = 'Son';
-                configureResidentStatusField('create', 'Pending');
+                configureResidentStatusField('create', 'Active');
+                resModal.hidden = false;
+                document.querySelector('#resident-form [name="first_name"]').focus();
+            });
+
+            document.querySelector('#household-add-family-btn')?.addEventListener('click', (e) => {
+                const btn = e.currentTarget;
+                const hhNumber = btn.dataset.hhNumber || '';
+                const hhAddress = btn.dataset.hhAddress || 'Barangay Don Felipe Larrazabal';
+                const hhResType = btn.dataset.hhResType || 'Concrete';
+                const nextIdx = btn.dataset.nextFamilyIndex || '2';
+                const resModal = document.querySelector('#resident-modal');
+                const familyModal = document.querySelector('#family-modal');
+                familyModal.hidden = true;
+
+                delete resModal.dataset.editingId;
+                delete resModal.dataset.addingToFamily;
+                delete resModal.dataset.leaderId;
+                resModal.dataset.targetFamilyNo = `FAM-${nextIdx}-${Date.now()}`;
+                const delBtn = document.querySelector('#delete-resident-modal-btn');
+                if (delBtn) delBtn.style.display = 'none';
+                setResidentModalMode(false);
+                document.querySelector('#resident-modal-title').textContent = `Add Family ${nextIdx} Head (Household ${hhNumber || 'New'})`;
+                document.querySelector('#resident-form button[type="submit"]').textContent = `Save Family ${nextIdx} Head`;
+                document.querySelector('#resident-form').reset();
+                document.querySelector('#resident-form [name="household"]').value = hhNumber;
+                document.querySelector('#resident-form [name="address"]').value = hhAddress;
+                ensureSelectOption(document.querySelector('#resident-form [name="residence_type"]'), hhResType);
+                document.querySelector('#resident-form [name="household_role"]').value = 'Husband';
+                configureResidentStatusField('create', 'Active');
                 resModal.hidden = false;
                 document.querySelector('#resident-form [name="first_name"]').focus();
             });
@@ -8674,6 +8663,13 @@
             ensureSelectOption(form.elements.household_role, rawRole);
             form.elements.date_of_birth.value = resident.date_of_birth || '';
             form.elements.age.value = resident.age ?? '';
+            const ageDisp = document.querySelector('#resident-age-display');
+            if (ageDisp) {
+                const hasAge = resident.age !== null && resident.age !== undefined && resident.age !== '';
+                ageDisp.textContent = hasAge ? `${resident.age} ${Number(resident.age) === 1 ? 'yr old' : 'yrs old'}` : 'Auto-computed from DOB';
+                ageDisp.style.color = hasAge ? '#0F172A' : '#64748B';
+                ageDisp.style.fontWeight = hasAge ? '700' : '600';
+            }
             ensureSelectOption(form.elements.gender, resident.gender || 'Female');
             ensureSelectOption(form.elements.marital_status, resident.marital_status || 'Single');
             if (form.elements.years_living_in) {
@@ -8684,9 +8680,10 @@
             ensureSelectOption(form.elements.family_planning, resident.family_planning || 'None');
             ensureSelectOption(form.elements.educational_attainment, resident.educational_attainment || 'Secondary');
             ensureSelectOption(form.elements.residence_type, resident.residence_type || (leader && leader.residence_type) || 'Concrete');
+            if (form.elements.religion) ensureSelectOption(form.elements.religion, resident.religion || '');
             form.elements.email.value = resident.email || '';
             form.elements.phone.value = resident.phone || '';
-            configureResidentStatusField('edit', resident.status || 'Pending');
+            configureResidentStatusField('edit', resident.is_deceased ? 'Deceased' : (resident.status || 'Pending'));
             form.elements.is_pwd.checked = Boolean(resident.is_pwd);
             form.elements.is_senior.checked = Boolean(resident.is_senior || Number(resident.age) >= 60);
             form.elements.is_lgbt.checked = Boolean(resident.is_lgbt);
@@ -8750,7 +8747,7 @@
         const archiveResidentById = async (id, name, currentStatus) => {
             if (!id) return;
             const isCurrentlyInactive = currentStatus === 'Inactive';
-            const restoreStatus = canVerifyResidents() ? 'Verified' : 'Pending';
+            const restoreStatus = 'Active';
             const targetStatus = isCurrentlyInactive ? restoreStatus : 'Inactive';
             const confirmed = await showConfirmModal({
                 title: isCurrentlyInactive ? 'Restore Resident?' : 'Archive Resident?',
@@ -8793,6 +8790,24 @@
         document.querySelectorAll('.res-view-close').forEach((btn) => {
             btn.addEventListener('click', () => { if (viewResidentModal) viewResidentModal.hidden = true; });
         });
+        const resCredsModal = document.querySelector('#resident-credentials-modal');
+        document.querySelectorAll('.res-creds-close').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (resCredsModal) resCredsModal.hidden = true;
+                const pwEl = document.querySelector('#res-creds-password');
+                if (pwEl) pwEl.textContent = '—';
+            });
+        });
+        document.querySelector('#res-creds-copy-btn')?.addEventListener('click', async () => {
+            const pw = document.querySelector('#res-creds-password')?.textContent || '';
+            if (!pw || pw === '—') return;
+            try {
+                await navigator.clipboard.writeText(pw);
+                showToast('Temporary password copied to clipboard');
+            } catch {
+                showToast('Please copy the temporary password manually');
+            }
+        });
 
         const openResidentProfileModal = (resident) => {
             if (!resident || !viewResidentModal) return;
@@ -8800,7 +8815,8 @@
             const familyName = getFamilyName(hhMembers, resident.family_key);
             const isUnassigned = (!resident.family_key || resident.family_key === 'UNASSIGNED');
             const initials = String(resident.full_name || 'R').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'R';
-            const statusLower = String(resident.status || 'Pending').toLowerCase();
+            const displayStatus = resident.is_deceased ? 'Deceased' : (resident.status === 'Inactive' ? 'Inactive' : 'Active');
+            const badgeClass = resident.is_deceased ? 'inactive' : (resident.status === 'Inactive' ? 'inactive' : 'verified');
             const isInactive = resident.status === 'Inactive';
 
             const avatarEl = document.querySelector('#res-view-avatar');
@@ -8809,7 +8825,7 @@
             if (nameEl) nameEl.textContent = resident.full_name || 'Resident';
             const subEl = document.querySelector('#res-view-sub');
             if (subEl) {
-                subEl.innerHTML = `<span class="status ${escapeHtml(statusLower)}">${escapeHtml(resident.status || 'Pending')}</span>`;
+                subEl.innerHTML = `<span class="status ${escapeHtml(badgeClass)}">${escapeHtml(displayStatus)}</span>`;
             }
             const sectorsEl = document.querySelector('#res-view-sectors');
             if (sectorsEl) sectorsEl.innerHTML = renderSectorBadges(resident);
@@ -8832,6 +8848,9 @@
                     ['Email Address', resident.email || 'Not specified'],
                     ['Educational Attainment', resident.educational_attainment || 'Not specified'],
                     ['Type of Residence', resident.residence_type || 'Not specified'],
+                    ['Religion', resident.religion || 'Not specified'],
+                    ['SmartBarangay Account', resident.account_user_id ? (resident.credentials_issued_at ? 'Account Active · Credentials Issued' : 'Account Prepared (Visit Barangay Office for Credentials)') : (resident.email ? 'Ready to Issue Credentials' : 'No Email Address Registered')],
+                    ['Confirmation Email', resident.confirmation_email_sent ? 'Sent' : (resident.email ? 'Not yet sent' : 'No Email')],
                     ['Family Planning', resident.family_planning || 'None / N/A'],
                     ['Resident Since', sinceFormatted],
                 ];
@@ -8859,10 +8878,66 @@
             }
             const verifyBtn = document.querySelector('#res-view-verify-btn');
             if (verifyBtn) {
-                const showVerify = canVerifyResidents() && statusLower === 'pending';
-                verifyBtn.style.display = showVerify ? 'inline-flex' : 'none';
-                verifyBtn.onclick = () => {
-                    verifyResidentById(resident.id, resident.full_name);
+                verifyBtn.style.display = 'none';
+            }
+            const hasEmail = Boolean(String(resident.email || resident.account_email || '').trim());
+            const issueCredsBtn = document.querySelector('#res-view-issue-creds-btn');
+            if (issueCredsBtn) {
+                issueCredsBtn.style.display = (hasEmail && !resident.is_deceased) ? 'inline-flex' : 'none';
+                issueCredsBtn.onclick = async () => {
+                    const ok = await showConfirmModal({
+                        title: 'Issue Initial Login Credentials?',
+                        message: `Generate a one-time temporary password for ${resident.full_name || 'this resident'} to hand over personally at the Barangay Office? The resident will be required to change it on first login.`,
+                        confirmText: 'Yes, Generate Credentials',
+                        cancelText: 'Cancel',
+                        tone: 'primary',
+                        icon: 'key-round'
+                    });
+                    if (!ok) return;
+                    issueCredsBtn.disabled = true;
+                    try {
+                        const resp = await fetch(`/api/residents/${encodeURIComponent(resident.id)}/issue-credentials`, { method: 'POST' });
+                        const res = await resp.json().catch(() => ({}));
+                        if (!resp.ok) throw new Error(res.error || 'Could not issue credentials');
+                        const creds = res.data || {};
+                        const credsModal = document.querySelector('#resident-credentials-modal');
+                        if (credsModal) {
+                            document.querySelector('#res-creds-name').textContent = creds.full_name || resident.full_name || '—';
+                            document.querySelector('#res-creds-email').textContent = creds.email || resident.email || '—';
+                            document.querySelector('#res-creds-password').textContent = creds.temporary_password || '—';
+                            credsModal.hidden = false;
+                            lucide.createIcons();
+                        }
+                        resident.account_user_id = resident.account_user_id || 'issued';
+                        resident.credentials_issued_at = creds.issued_at || new Date().toISOString();
+                        showToast('Temporary login credentials generated for personal handover.');
+                    } catch (err) {
+                        showToast(err.message || 'Could not issue login credentials');
+                    } finally {
+                        issueCredsBtn.disabled = false;
+                    }
+                };
+            }
+            const resendEmailBtn = document.querySelector('#res-view-resend-email-btn');
+            if (resendEmailBtn) {
+                resendEmailBtn.style.display = (hasEmail && !resident.is_deceased) ? 'inline-flex' : 'none';
+                resendEmailBtn.onclick = async () => {
+                    resendEmailBtn.disabled = true;
+                    try {
+                        const resp = await fetch(`/api/residents/${encodeURIComponent(resident.id)}/resend-confirmation`, { method: 'POST' });
+                        const res = await resp.json().catch(() => ({}));
+                        if (!resp.ok || !res.sent) {
+                            showToast(res.error || 'Confirmation email could not be delivered. Check SMTP settings.');
+                            return;
+                        }
+                        resident.confirmation_email_sent = true;
+                        showToast(`Registration confirmation email sent to ${res.email || resident.email}.`);
+                        openResidentProfileModal(resident);
+                    } catch {
+                        showToast('Could not reach server to resend confirmation email.');
+                    } finally {
+                        resendEmailBtn.disabled = false;
+                    }
                 };
             }
             const arcBtn = document.querySelector('#res-view-archive-btn');
@@ -8937,7 +9012,7 @@
                 document.querySelector('#resident-form [name="address"]').value = addr || (leader && leader.address) || '';
                 document.querySelector('#resident-form [name="residence_type"]').value = famResType;
                 document.querySelector('#resident-form [name="household_role"]').value = 'Son';
-                configureResidentStatusField('create', 'Pending');
+                configureResidentStatusField('create', 'Active');
                 modal.hidden = false;
                 document.querySelector('#resident-form [name="first_name"]').focus();
             }));
@@ -8953,14 +9028,19 @@
             const status = document.querySelector('#status-filter')?.value || 'all';
             const sector = activeSectorFilter;
             const household = document.querySelector('#household-filter')?.value || 'all';
-            const filterKey = `${query}|${status}|${sector}|${household}`;
+            const religion = document.querySelector('#religion-filter')?.value || 'all';
+            const filterKey = `${query}|${status}|${sector}|${household}|${religion}`;
             if (filterKey !== lastResidentFilterKey) {
                 residentCurrentPage = 1;
                 lastResidentFilterKey = filterKey;
             }
 
             const matchesPersonSector = (person) => {
-                if (sector === 'all') return true;
+                if (sector === 'all' || sector === 'all_residents' || sector === 'households' || sector === 'families') return true;
+                if (sector === 'boarding_house') {
+                    return String(person.residence_type || '').toLowerCase().includes('boarding') ||
+                           String(person.sector || '').toLowerCase().includes('boarding');
+                }
                 if (sector === 'leader') return Boolean(person.is_head || person.household_role === 'Head');
                 if (sector === 'kids') return Number(person.age) < 18;
                 if (sector === 'adults') return Number(person.age) >= 18 && Number(person.age) < 60;
@@ -8987,18 +9067,28 @@
                 p.family_planning,
                 p.educational_attainment,
                 p.residence_type,
+                p.religion,
                 p.sector
             ].join(' ').toLowerCase();
 
             const activeResidents = getActiveResidents();
 
+            const matchesReligion = (person) => {
+                if (religion === 'all') return true;
+                const rRel = String(person.religion || '').trim().toLowerCase();
+                if (religion.toLowerCase().includes('muslim') || religion.toLowerCase().includes('islam')) {
+                    return rRel.includes('muslim') || rRel.includes('islam');
+                }
+                return rRel === religion.toLowerCase();
+            };
+
             const filtered = activeResidents.filter((r) => {
                 const members = getHouseholdMembers(r.family_key);
                 const familyName = getFamilyName(members, r.family_key);
                 const matchesQuery = !query || personSearchText(r, familyName).includes(query);
-                const matchesStatus = status === 'all' || r.status === status;
+                const matchesStatus = status === 'all' || (status === 'Active' ? (r.status !== 'Inactive' && !r.is_deceased) : r.status === status);
                 const matchesHousehold = household === 'all' || (household === 'UNASSIGNED' ? (!r.family_key || r.family_key === 'UNASSIGNED') : r.family_key === household);
-                return matchesQuery && matchesStatus && matchesHousehold && matchesPersonSector(r);
+                return matchesQuery && matchesStatus && matchesHousehold && matchesReligion(r) && matchesPersonSector(r);
             });
 
             // Only show the Head of each active family (scoped by Purok + Household + Family) in the main table
@@ -9012,27 +9102,85 @@
                 const familyGroup = isUnassigned ? [r] : hhMembers;
                 const familyName = getFamilyName(hhMembers, r.family_key);
                 const matchesHousehold = household === 'all' || (household === 'UNASSIGNED' ? isUnassigned : r.family_key === household);
-                const matchesStatus = status === 'all' || r.status === status;
+                const matchesStatus = status === 'all' || (status === 'Active' ? (r.status !== 'Inactive' && !r.is_deceased) : r.status === status);
                 const matchesQuery = !query || familyGroup.some((m) =>
                     personSearchText(m, familyName).includes(query)
                 );
-                const matchesSector = sector === 'all' || sector === 'leader'
+                const matchesSector = sector === 'all' || sector === 'leader' || sector === 'families'
                     ? true
                     : familyGroup.some((m) => matchesPersonSector(m));
 
                 return matchesHousehold && matchesStatus && matchesQuery && matchesSector;
             });
 
-            // When a specific sector, household, or search query is active, show ONLY the exact matching residents.
-            // When viewing "All Sectors" with no search/household filter, show organized family heads cleanly.
-            const showIndividualRows = sector !== 'all' || household !== 'all' || Boolean(query);
-            const displayRows = showIndividualRows ? filtered : headRows;
+            // Unique Households view: one representative row per unique household number, sorted by Household Head
+            let householdRows = [];
+            if (sector === 'households') {
+                const seenHh = new Set();
+                householdRows = headRows.filter((r) => {
+                    const hhNum = String(r.household || '').trim();
+                    if (!hhNum || hhNum.toUpperCase() === 'UNASSIGNED') return false;
+                    const hhKey = `${extractPurokLabel(r.address)}::${hhNum}`;
+                    if (seenHh.has(hhKey)) return false;
+                    seenHh.add(hhKey);
+                    return true;
+                }).sort((a, b) => String(a.full_name || '').localeCompare(String(b.full_name || '')));
+            }
+
+            // Determine rows to display based on selected category/filter
+            let displayRows;
+            let showIndividualRows = false;
+            if (religion !== 'all') {
+                showIndividualRows = true;
+                displayRows = filtered;
+            } else if (sector === 'households') {
+                displayRows = householdRows;
+            } else if (sector === 'families') {
+                displayRows = headRows.filter((r) => r.family_key && r.family_key !== 'UNASSIGNED');
+            } else if (sector === 'all_residents') {
+                showIndividualRows = true;
+                displayRows = filtered;
+            } else {
+                showIndividualRows = sector !== 'all' || household !== 'all' || Boolean(query);
+                displayRows = showIndividualRows ? filtered : headRows;
+            }
+
+            // Update Active Category Banner when viewing a specific category
+            const categoryLabels = {
+                all_residents: 'Total Residents (All Individual Records)',
+                households: 'Households',
+                families: 'Families in the Household',
+                boarding_house: 'Boarding House Residents',
+                leader: 'Household Heads',
+                kids: 'Minors (0–17 yrs)',
+                adults: 'Adults (18–59 yrs)',
+                seniors: 'Senior Citizens (60+)',
+                pwd: 'Persons with Disability (PWD)',
+                lgbt: 'LGBT Community',
+                solo_parent: 'Solo Parents',
+                pregnant: 'Pregnant Residents',
+                young_parent: 'Young Parents (13–19 yrs)',
+                '4ps': '4Ps Beneficiaries'
+            };
+            const catBar = document.querySelector('#resident-active-category-bar');
+            const catLabelEl = document.querySelector('#resident-active-category-label');
+            const catCountEl = document.querySelector('#resident-active-category-count');
+            const resTitleEl = document.querySelector('#residents-view-title');
+            if (catBar && sector !== 'all' && categoryLabels[sector]) {
+                catBar.hidden = false;
+                if (catLabelEl) catLabelEl.textContent = categoryLabels[sector];
+                if (catCountEl) catCountEl.textContent = `${displayRows.length} record${displayRows.length === 1 ? '' : 's'} found`;
+                if (resTitleEl) resTitleEl.textContent = categoryLabels[sector];
+            } else {
+                if (catBar) catBar.hidden = true;
+                if (resTitleEl) resTitleEl.textContent = 'Resident Management';
+            }
 
             const residentCountEl = document.querySelector('#resident-count');
             if (residentCountEl) {
                 residentCountEl.textContent = showIndividualRows
                     ? `Showing ${displayRows.length} matching resident${displayRows.length === 1 ? '' : 's'}`
-                    : `Showing ${displayRows.length} family head${displayRows.length === 1 ? '' : 's'} (${activeResidents.length} active residents)`;
+                    : `Showing ${displayRows.length} ${sector === 'households' ? 'household' : 'family'}${displayRows.length === 1 ? '' : (sector === 'households' ? 's' : ' heads')} (${activeResidents.length} active residents)`;
             }
 
             const tableWrap = document.querySelector('#resident-table-wrap');
@@ -9081,9 +9229,20 @@
                     const roleClass = roleDisplay === 'Wife' ? 'role-wife' : '';
 
                     const isInactive = r.status === 'Inactive';
-                    const statusLower = String(r.status || 'Pending').toLowerCase();
-                    const statusIcon = statusLower === 'verified' ? '✓ ' : (statusLower === 'pending' ? '◷ ' : '');
-                    const memberCountLabel = `${hhMembers.length} ${hhMembers.length === 1 ? 'Member' : 'Members'}`;
+                    const displayStatusLabel = r.is_deceased ? 'Deceased' : (isInactive ? 'Inactive' : 'Active');
+                    const statusBadgeClass = (r.is_deceased || isInactive) ? 'inactive' : 'verified';
+                    const statusIcon = (!r.is_deceased && !isInactive) ? '✓ ' : '';
+                    const hhFamilies = (!isUnassigned && r.household && r.household !== 'UNASSIGNED')
+                        ? getHouseholdFamilies(r.household, purokLabel)
+                        : [];
+                    const thisFamObj = hhFamilies.find((f) => f.familyKey === r.family_key);
+                    const famIndexTag = (hhFamilies.length > 1 || sector === 'families') && thisFamObj
+                        ? ` · ${thisFamObj.label}`
+                        : '';
+                    const totalHhMembersCount = hhFamilies.reduce((sum, f) => sum + f.members.length, 0) || hhMembers.length;
+                    const memberCountLabel = sector === 'households'
+                        ? `${hhFamilies.length || 1} ${(hhFamilies.length || 1) === 1 ? 'Family' : 'Families'} · ${totalHhMembersCount} ${totalHhMembersCount === 1 ? 'Member' : 'Members'}`
+                        : `${hhMembers.length} ${hhMembers.length === 1 ? 'Member' : 'Members'}${famIndexTag}`;
 
                     return `
                     <tr data-resident-id="${escapeHtml(r.id)}">
@@ -9112,13 +9271,9 @@
                         <td><span class="role-pill ${roleClass}">${escapeHtml(roleDisplay)}</span></td>
                         <td><strong style="color: #0F172A; font-weight: 700; font-size: 13px;">${escapeHtml(r.age)} / ${escapeHtml(r.gender)}</strong></td>
                         <td>${renderSectorBadges(r)}</td>
-                        <td><span class="status ${escapeHtml(statusLower)}">${statusIcon}${escapeHtml(r.status)}</span></td>
+                        <td><span class="status ${escapeHtml(statusBadgeClass)}">${statusIcon}${escapeHtml(displayStatusLabel)}</span></td>
                         <td>
                             <div class="res-row-actions">
-                                ${canVerifyResidents() && statusLower === 'pending' ? `
-                                <button class="verify-resident-btn res-action-btn is-verify" type="button" aria-label="Verify ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.full_name)}" title="Verify Resident">
-                                    <i data-lucide="check-circle-2"></i>
-                                </button>` : ''}
                                 <button class="res-action-btn is-view resident-profile-trigger" type="button" aria-label="View ${escapeHtml(r.full_name)}" data-id="${escapeHtml(r.id)}" title="View Resident">
                                     <i data-lucide="eye"></i>
                                 </button>
@@ -9181,7 +9336,13 @@
                 family_planning: r.family_planning || '',
                 educational_attainment: r.educational_attainment || '',
                 residence_type: r.residence_type || '',
-                status: r.status || 'Pending',
+                religion: r.religion || '',
+                status: r.status || 'Verified',
+                is_deceased: Boolean(r.is_deceased) || String(r.status || '').trim().toLowerCase() === 'deceased',
+                account_user_id: r.account_user_id || '',
+                account_email: r.account_email || '',
+                credentials_issued_at: r.credentials_issued_at || '',
+                confirmation_email_sent: Boolean(r.confirmation_email_sent),
                 resident_since: r.resident_since,
                 email: r.email || '',
                 phone: r.phone || '',
@@ -9249,8 +9410,8 @@
         renderResidents();
         loadResidents();
 
-        document.querySelector('#resident-search').addEventListener('input', renderResidents);
-        document.querySelector('#status-filter').addEventListener('change', renderResidents);
+        document.querySelector('#resident-search')?.addEventListener('input', renderResidents);
+        document.querySelector('#status-filter')?.addEventListener('change', renderResidents);
         document.querySelector('#sector-filter').addEventListener('change', (e) => {
             activeSectorFilter = e.target.value;
             document.querySelectorAll('.demo-pill').forEach((p) => {
@@ -9259,6 +9420,7 @@
             renderResidents();
         });
         document.querySelector('#household-filter').addEventListener('change', renderResidents);
+        document.querySelector('#religion-filter')?.addEventListener('change', renderResidents);
 
         document.querySelectorAll('.demo-pill').forEach((pill) => {
             pill.addEventListener('click', () => {
@@ -9315,7 +9477,7 @@
         };
         syncTopbarForSection('Dashboard');
 
-        const navigationViews = { Dashboard: 'dashboard-view', 'Manage Officials': 'manage-officials-view', Residents: 'residents-view', 'Field Surveys': 'field-surveys-view', Documents: 'documents-view', Concerns: 'concerns-view', Announcements: 'announcements-view', 'Weather & Alerts': 'weather-alerts-view', Reports: 'reports-view', Settings: 'settings-view', Profile: 'profile-view' };
+        const navigationViews = { Dashboard: 'dashboard-view', 'Manage Officials': 'manage-officials-view', Residents: 'residents-view', Documents: 'documents-view', Concerns: 'concerns-view', Announcements: 'announcements-view', 'Weather & Alerts': 'weather-alerts-view', Reports: 'reports-view', Settings: 'settings-view', Profile: 'profile-view' };
         document.querySelectorAll('.nav-item[data-section]').forEach((item) => item.addEventListener('click', (event) => {
             event.preventDefault();
             const section = item.dataset.section;
@@ -9328,9 +9490,9 @@
             syncTopbarForSection(section, breadcrumbLabel);
             const selectedView = navigationViews[section];
             document.querySelectorAll('.app-view, #dashboard-view, #official-dashboard-view, #residents-view').forEach((view) => { view.hidden = view.id !== selectedView; });
+            document.body.classList.toggle('is-dashboard-hub', section === 'Dashboard');
             if (section === 'Dashboard') { loadDashboard(); }
             if (section === 'Residents') loadResidents();
-            if (section === 'Field Surveys') loadFieldSurveys();
             if (section === 'Manage Officials') loadOfficials();
             if (section === 'Profile') { renderAdminProfileView(); lucide.createIcons(); }
             if (section === 'Settings') openSettingsPanel('home');
@@ -9340,6 +9502,66 @@
             showToast(`${breadcrumbLabel} selected`);
             if (isMobile()) setSidebarState(false);
         }));
+
+        // Default initial state: Dashboard Hub is active (single-screen no-scroll layout on desktop)
+        document.body.classList.add('is-dashboard-hub');
+
+        // Direct click navigation from Dashboard Hub cards to specific filtered views
+        const openDashboardCategory = (card) => {
+            const navType = card.dataset.dashNav;
+            if (navType === 'residents') {
+                const targetSector = card.dataset.dashSector || 'all_residents';
+                const searchInput = document.querySelector('#resident-search');
+                const hhFilter = document.querySelector('#household-filter');
+                const statusFilter = document.querySelector('#status-filter');
+                const religionFilter = document.querySelector('#religion-filter');
+                const sectorSelect = document.querySelector('#sector-filter');
+                if (searchInput) searchInput.value = '';
+                if (hhFilter) hhFilter.value = 'all';
+                if (statusFilter) statusFilter.value = 'all';
+                if (religionFilter) religionFilter.value = 'all';
+                activeSectorFilter = targetSector;
+                if (sectorSelect) sectorSelect.value = targetSector;
+                residentCurrentPage = 1;
+                const residentsNav = document.querySelector('.nav-item[data-section="Residents"]');
+                if (residentsNav) residentsNav.click();
+                renderResidents();
+            } else if (navType === 'deceased-archive') {
+                const settingsNav = document.querySelector('.nav-item[data-section="Settings"]');
+                if (settingsNav) settingsNav.click();
+                if (typeof openSettingsPanel === 'function') openSettingsPanel('archives');
+                const arcDecTab = document.querySelector('#settings-archives-tabs .settings-sub-tab[data-tab="arc-deceased"]');
+                if (arcDecTab) arcDecTab.click();
+            } else if (navType === 'section') {
+                const targetSection = card.dataset.dashSection;
+                const navEl = targetSection && document.querySelector(`.nav-item[data-section="${targetSection}"]`);
+                if (navEl) navEl.click();
+            }
+        };
+
+        document.querySelectorAll('.dash-hub-card').forEach((card) => {
+            card.addEventListener('click', () => openDashboardCategory(card));
+        });
+
+        document.querySelector('#resident-back-to-dashboard')?.addEventListener('click', () => {
+            document.querySelector('.nav-item[data-section="Dashboard"]')?.click();
+        });
+
+        document.querySelector('#resident-clear-category')?.addEventListener('click', () => {
+            activeSectorFilter = 'all';
+            const sectorSelect = document.querySelector('#sector-filter');
+            const hhFilter = document.querySelector('#household-filter');
+            const statusFilter = document.querySelector('#status-filter');
+            const religionFilter = document.querySelector('#religion-filter');
+            const searchInput = document.querySelector('#resident-search');
+            if (sectorSelect) sectorSelect.value = 'all';
+            if (hhFilter) hhFilter.value = 'all';
+            if (statusFilter) statusFilter.value = 'all';
+            if (religionFilter) religionFilter.value = 'all';
+            if (searchInput) searchInput.value = '';
+            residentCurrentPage = 1;
+            renderResidents();
+        });
 
         document.querySelector('.search input')?.addEventListener('input', (event) => {
             const query = event.target.value.trim().toLowerCase();
@@ -11063,7 +11285,7 @@
             const form = document.querySelector('#resident-form');
             form.reset();
             if (form.elements.household) form.elements.household.value = suggestNextHouseholdNo();
-            configureResidentStatusField('create', 'Pending');
+            configureResidentStatusField('create', 'Active');
             modal.hidden = false;
             document.querySelector('#resident-form input[name="first_name"]').focus();
         });
@@ -11076,42 +11298,78 @@
                 archiveResidentById(editingId, res ? res.full_name : '', res ? res.status : 'Pending');
             });
         }
+        const getTodayIsoLocal = () => {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        };
+        const computeExactAgeFromDob = (dobStr) => {
+            const val = String(dobStr || '').trim();
+            if (!val) return { valid: false, reason: 'empty', age: null };
+            const dob = new Date(`${val}T00:00:00`);
+            if (Number.isNaN(dob.getTime())) return { valid: false, reason: 'invalid', age: null };
+            const today = new Date();
+            const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            if (dob > todayStart) return { valid: false, reason: 'future', age: null };
+            let calcAge = today.getFullYear() - dob.getFullYear();
+            const mDiff = today.getMonth() - dob.getMonth();
+            if (mDiff < 0 || (mDiff === 0 && today.getDate() < dob.getDate())) {
+                calcAge -= 1;
+            }
+            if (calcAge < 0 || calcAge > 120) return { valid: false, reason: 'range', age: null };
+            return { valid: true, reason: null, age: calcAge };
+        };
+
         const dobInput = document.querySelector('#resident-dob-input');
         const ageInput = document.querySelector('#resident-age-input');
+        const ageDisplay = document.querySelector('#resident-age-display');
         const seniorCheck = document.querySelector('#resident-form input[name="is_senior"]');
         const educSelect = document.querySelector('#resident-form select[name="educational_attainment"]');
+        const setResidentAgeDisplay = (ageVal) => {
+            if (ageInput) ageInput.value = ageVal === null || ageVal === '' ? '' : String(ageVal);
+            if (!ageDisplay) return;
+            if (ageVal === null || ageVal === '') {
+                ageDisplay.textContent = 'Auto-computed from DOB';
+                ageDisplay.style.color = '#64748B';
+                ageDisplay.style.fontWeight = '600';
+            } else {
+                const n = Number(ageVal);
+                ageDisplay.textContent = `${n} ${n === 1 ? 'yr old' : 'yrs old'}`;
+                ageDisplay.style.color = '#0F172A';
+                ageDisplay.style.fontWeight = '700';
+            }
+        };
+        document.querySelector('#resident-form')?.addEventListener('reset', () => {
+            setTimeout(() => setResidentAgeDisplay(''), 0);
+        });
         if (dobInput && ageInput) {
-            dobInput.addEventListener('change', () => {
-                const val = dobInput.value;
-                if (!val) return;
-                const dob = new Date(`${val}T00:00:00`);
-                if (Number.isNaN(dob.getTime())) return;
-                const today = new Date();
-                let calcAge = today.getFullYear() - dob.getFullYear();
-                const mDiff = today.getMonth() - dob.getMonth();
-                if (mDiff < 0 || (mDiff === 0 && today.getDate() < dob.getDate())) {
-                    calcAge -= 1;
+            dobInput.max = getTodayIsoLocal();
+            const syncResidentAgeFromDob = () => {
+                dobInput.max = getTodayIsoLocal();
+                const res = computeExactAgeFromDob(dobInput.value);
+                if (!res.valid) {
+                    if (res.reason === 'future') {
+                        showToast('Date of Birth cannot be in the future.');
+                        dobInput.value = '';
+                    } else if (res.reason === 'range') {
+                        showToast('Please enter a valid Date of Birth (Age 0–120).');
+                        dobInput.value = '';
+                    }
+                    setResidentAgeDisplay('');
+                    return;
                 }
-                calcAge = Math.max(0, calcAge);
-                ageInput.value = calcAge;
+                setResidentAgeDisplay(res.age);
                 if (seniorCheck) {
-                    seniorCheck.checked = calcAge >= 60;
+                    seniorCheck.checked = res.age >= 60;
                 }
-                if (educSelect && calcAge <= 3) {
+                if (educSelect && res.age <= 3) {
                     educSelect.value = 'N/A';
                 }
-            });
-            ageInput.addEventListener('input', () => {
-                const raw = ageInput.value.trim();
-                if (!raw) return;
-                const val = Number(raw);
-                if (seniorCheck && val >= 60) {
-                    seniorCheck.checked = true;
-                }
-                if (educSelect && val <= 3) {
-                    educSelect.value = 'N/A';
-                }
-            });
+            };
+            dobInput.addEventListener('change', syncResidentAgeFromDob);
+            dobInput.addEventListener('input', syncResidentAgeFromDob);
         }
         document.querySelector('#resident-form').addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -11182,6 +11440,7 @@
                 family_planning: formData.get('family_planning'),
                 educational_attainment: formData.get('educational_attainment'),
                 residence_type: formData.get('residence_type'),
+                religion: formData.get('religion') || '',
                 email: formData.get('email'),
                 phone: formData.get('phone'),
                 status: (!canVerifyResidents() && !isEditing)
@@ -11249,7 +11508,21 @@
                 document.querySelector('#resident-modal-title').textContent = 'Register New Resident';
                 form.querySelector('button[type="submit"]').textContent = 'Register Resident';
                 await loadDashboard();
-                showToast(isEditing ? 'Resident profile updated' : 'Resident profile saved');
+                if (isEditing) {
+                    showToast('Resident profile updated');
+                } else {
+                    const emailDel = result.email_delivery || {};
+                    const accInfo = result.account || {};
+                    if (emailDel.attempted && emailDel.sent) {
+                        showToast('Resident registered as Active! Account prepared & confirmation email sent.');
+                    } else if (emailDel.attempted && !emailDel.sent) {
+                        showToast('Resident registered as Active (account prepared), but confirmation email failed to send. You can resend it from the resident profile.');
+                    } else if (accInfo.provisioned) {
+                        showToast('Resident registered as Active & SmartBarangay account prepared.');
+                    } else {
+                        showToast('Resident registered as Active.');
+                    }
+                }
                 if (wasAddingToFamily && formattedResident.family_key && formattedResident.family_key !== 'UNASSIGNED') {
                     openFamilyModal(formattedResident.family_key);
                 }
@@ -11723,415 +11996,6 @@
             await sendOfficialRegistrationOtp(payload, submitEl);
         });
 
-        // ====================================================================
-        // Smart Field Survey Module (#1)
-        // ====================================================================
-        let fieldSurveyState = { campaigns: [], responses: [], collectors: [], can_manage: false, summary: {} };
-        let fieldSurveyTabInitialized = false;
-
-        const switchFieldSurveyTab = (tabName) => {
-            document.querySelectorAll('[data-fs-tab]').forEach((btn) => {
-                btn.classList.toggle('active', btn.dataset.fsTab === tabName);
-            });
-            const conductPane = document.querySelector('#fs-pane-conduct');
-            const campaignsPane = document.querySelector('#fs-pane-campaigns');
-            if (conductPane) conductPane.hidden = tabName !== 'conduct';
-            if (campaignsPane) campaignsPane.hidden = tabName !== 'campaigns';
-        };
-        document.querySelectorAll('[data-fs-tab]').forEach((btn) => {
-            btn.addEventListener('click', () => switchFieldSurveyTab(btn.dataset.fsTab));
-        });
-
-        const renderFieldSurveyUI = () => {
-            const { campaigns, responses, collectors, can_manage, summary } = fieldSurveyState;
-            const newBtn = document.querySelector('#fs-open-campaign-modal-btn');
-            if (newBtn) newBtn.hidden = !can_manage;
-            const conductTabBtn = document.querySelector('[data-fs-tab="conduct"]');
-            if (conductTabBtn) conductTabBtn.hidden = can_manage;
-            const fsTabsBar = document.querySelector('#field-surveys-view .fs-tabs');
-            if (fsTabsBar) fsTabsBar.hidden = can_manage;
-            if (!fieldSurveyTabInitialized || can_manage) {
-                fieldSurveyTabInitialized = true;
-                switchFieldSurveyTab(can_manage ? 'campaigns' : 'conduct');
-            }
-
-            const setText = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
-            setText('#fs-stat-campaigns', String(summary.active_campaigns ?? 0));
-            setText('#fs-stat-households', String(summary.unique_households ?? 0));
-            setText('#fs-stat-completion', `${summary.overall_completion_rate ?? 0}%`);
-            setText('#fs-stat-gps', `${summary.gps_tagged_count ?? 0} / ${summary.consent_verified_count ?? 0}`);
-            setText('#fs-campaigns-count', `${campaigns.length} campaign${campaigns.length === 1 ? '' : 's'}`);
-            setText('#fs-responses-count', `${responses.length} submission${responses.length === 1 ? '' : 's'}`);
-
-            // Populate campaign selector in survey form
-            const campSelect = document.querySelector('#fs-campaign-select');
-            if (campSelect) {
-                const prevVal = campSelect.value;
-                const activeCamps = campaigns.filter((c) => c.status === 'Active');
-                campSelect.innerHTML = '<option value="">General House-to-House Survey (No specific campaign)</option>' +
-                    activeCamps.map((c) => {
-                        const mineTag = c.is_assigned_to_me ? ' ★ Assigned to You' : '';
-                        const dueTag = c.deadline ? ` · Due ${c.deadline}` : '';
-                        return `<option value="${escapeHtml(String(c.id))}">${escapeHtml(c.title)} (${escapeHtml(c.target_purok || 'All Puroks')} · ${c.completed_households}/${c.target_households} HH${dueTag})${mineTag}</option>`;
-                    }).join('');
-                if (prevVal && [...campSelect.options].some((o) => o.value === prevVal)) {
-                    campSelect.value = prevVal;
-                }
-            }
-
-            // Populate collector dropdown in Create Campaign Modal
-            const colSelect = document.querySelector('#fsc-collector');
-            if (colSelect) {
-                colSelect.innerHTML = '<option value="">Any Authorized Official / Collector</option>' +
-                    collectors.map((col) => {
-                        const label = `${col.full_name}${col.position ? ` (${col.position})` : ''}`;
-                        return `<option value="${escapeHtml(col.email || '')}" data-id="${escapeHtml(String(col.id || ''))}" data-name="${escapeHtml(col.full_name || '')}">${escapeHtml(label)}</option>`;
-                    }).join('');
-            }
-
-            // Render Campaign Cards
-            const campList = document.querySelector('#fs-campaigns-list');
-            if (campList) {
-                if (!campaigns.length) {
-                    campList.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1;">No survey campaigns yet. ' + (can_manage ? 'Click "New Survey Campaign" to assign a house-to-house survey.' : 'You can still submit a General House-to-House Survey on the first tab.') + '</div>';
-                } else {
-                    campList.innerHTML = campaigns.map((c) => {
-                        const stLower = String(c.status || 'Active').toLowerCase();
-                        const statusBadge = `<span class="fs-badge ${escapeHtml(stLower)}">${escapeHtml(c.status || 'Active')}</span>`;
-                        const overdueBadge = c.is_overdue ? '<span class="fs-badge overdue">Overdue</span>' : '';
-                        const mineBadge = c.is_assigned_to_me ? '<span class="fs-badge mine">Assigned to You</span>' : '';
-                        const manageBtns = can_manage ? `
-                            ${c.status === 'Active' ? `<button type="button" class="outline-button fs-camp-status-btn" data-id="${escapeHtml(String(c.id))}" data-status="Completed" style="height:32px;font-size:12px;">Mark Completed</button>` : ''}
-                            ${c.status === 'Active' ? `<button type="button" class="outline-button fs-camp-status-btn" data-id="${escapeHtml(String(c.id))}" data-status="Paused" style="height:32px;font-size:12px;">Pause</button>` : ''}
-                            ${c.status !== 'Active' ? `<button type="button" class="outline-button fs-camp-status-btn" data-id="${escapeHtml(String(c.id))}" data-status="Active" style="height:32px;font-size:12px;">Resume</button>` : ''}
-                        ` : '';
-                        return `
-                            <article class="fs-campaign-card ${c.is_assigned_to_me ? 'is-mine' : ''}">
-                                <div class="fs-campaign-top">
-                                    <div>
-                                        <small style="font-family:'JetBrains Mono',monospace;color:#64748B;">${escapeHtml(c.campaign_code || `SRV-${c.id}`)}</small>
-                                        <h3 style="margin:2px 0 0;font-size:15px;color:#0F172A;">${escapeHtml(c.title || 'Untitled Campaign')}</h3>
-                                    </div>
-                                    <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
-                                        ${statusBadge}${overdueBadge}${mineBadge}
-                                    </div>
-                                </div>
-                                ${c.description ? `<p style="margin:0;font-size:12.5px;color:#475569;">${escapeHtml(c.description)}</p>` : ''}
-                                <div>
-                                    <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:#1E293B;margin-bottom:5px;">
-                                        <span>${c.completed_households} / ${c.target_households} Households (${c.completed_residents} residents)</span>
-                                        <span>${c.completion_rate}%</span>
-                                    </div>
-                                    <div class="fs-progress-track"><div class="fs-progress-fill" style="width:${c.completion_rate}%;"></div></div>
-                                </div>
-                                <div class="fs-campaign-meta">
-                                    <div><strong>Purok:</strong> ${escapeHtml(c.target_purok || 'All Puroks')}</div>
-                                    <div><strong>Deadline:</strong> ${escapeHtml(c.deadline || 'No deadline')}</div>
-                                    <div style="grid-column: 1 / -1;"><strong>Collector:</strong> ${escapeHtml(c.assigned_collector_name || 'Any Authorized Collector')}</div>
-                                </div>
-                                <div class="fs-campaign-actions">
-                                    ${(!can_manage && c.status === 'Active') ? `<button type="button" class="primary-button fs-start-survey-btn" data-id="${escapeHtml(String(c.id))}" data-purok="${escapeHtml(c.target_purok || '')}" style="height:32px;font-size:12px;padding:0 12px;">Conduct Survey</button>` : ''}
-                                    ${manageBtns}
-                                </div>
-                            </article>
-                        `;
-                    }).join('');
-                }
-            }
-
-            // Render Recent Submissions Table
-            const tbody = document.querySelector('#fs-responses-tbody');
-            if (tbody) {
-                if (!responses.length) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748B;padding:20px;">No field survey submissions yet.</td></tr>';
-                } else {
-                    tbody.innerHTML = responses.slice(0, 50).map((r) => {
-                        const hasGps = r.latitude != null && r.longitude != null && r.latitude !== '' && r.longitude !== '';
-                        const gpsHtml = hasGps
-                            ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(r.latitude)},${encodeURIComponent(r.longitude)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-size:12px;font-family:'JetBrains Mono',monospace;">${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}</a>`
-                            : '<span style="color:#94A3B8;font-size:12px;">Not tagged</span>';
-                        const consentHtml = r.consent_given !== false
-                            ? '<span class="fs-badge completed">RA 10173 Verified</span>'
-                            : '<span class="fs-badge overdue">Missing</span>';
-                        const dt = r.submitted_at ? new Date(r.submitted_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-                        return `
-                            <tr>
-                                <td><strong>${escapeHtml(r.resident_name || '—')}</strong></td>
-                                <td>${escapeHtml(r.household || '—')}</td>
-                                <td>${escapeHtml(r.address || r.purok || '—')}</td>
-                                <td>${gpsHtml}</td>
-                                <td>${consentHtml}</td>
-                                <td>${escapeHtml(r.collector_name || '—')}</td>
-                                <td style="white-space:nowrap;font-size:12px;color:#64748B;">${escapeHtml(dt)}</td>
-                            </tr>
-                        `;
-                    }).join('');
-                }
-            }
-            if (window.lucide) lucide.createIcons();
-        };
-
-        const loadFieldSurveys = async () => {
-            try {
-                const resp = await fetch('/api/surveys/overview');
-                const result = await resp.json();
-                if (!resp.ok) {
-                    showToast(result.error || 'Could not load field surveys');
-                    return;
-                }
-                fieldSurveyState = result.data || fieldSurveyState;
-                renderFieldSurveyUI();
-            } catch {
-                showToast('Could not reach the Field Surveys API');
-            }
-        };
-
-        // Auto-calculate Age & Senior status from Date of Birth
-        document.querySelector('#fs-dob')?.addEventListener('change', (e) => {
-            const val = e.target.value;
-            if (!val) return;
-            const dob = new Date(val + 'T00:00:00');
-            if (Number.isNaN(dob.getTime())) return;
-            const today = new Date();
-            let age = today.getFullYear() - dob.getFullYear();
-            const m = today.getMonth() - dob.getMonth();
-            if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
-            if (age >= 0 && age <= 120) {
-                const ageInput = document.querySelector('#fs-age');
-                if (ageInput) ageInput.value = String(Math.max(1, age));
-                const seniorCb = document.querySelector('#fs-is-senior');
-                if (seniorCb) seniorCb.checked = age >= 60;
-            }
-        });
-
-        // Capture Optional GPS Coordinates
-        document.querySelector('#fs-capture-gps-btn')?.addEventListener('click', () => {
-            const disp = document.querySelector('#fs-gps-display');
-            const latEl = document.querySelector('#fs-latitude');
-            const lonEl = document.querySelector('#fs-longitude');
-            const clearBtn = document.querySelector('#fs-clear-gps-btn');
-            if (!navigator.geolocation) {
-                showToast('GPS geolocation is not supported on this browser');
-                return;
-            }
-            if (disp) disp.textContent = 'Acquiring GPS signal...';
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    const lat = pos.coords.latitude.toFixed(6);
-                    const lon = pos.coords.longitude.toFixed(6);
-                    if (latEl) latEl.value = lat;
-                    if (lonEl) lonEl.value = lon;
-                    if (disp) disp.innerHTML = `${lat}, ${lon} (<a href="https://www.google.com/maps?q=${lat},${lon}" target="_blank" rel="noopener" style="color:#1D4ED8;">View Map</a>)`;
-                    if (clearBtn) clearBtn.hidden = false;
-                    showToast('GPS location tagged');
-                },
-                () => {
-                    if (disp) disp.textContent = 'Could not acquire GPS (check location permission)';
-                    showToast('Location permission denied or unavailable');
-                },
-                { enableHighAccuracy: true, timeout: 10000 }
-            );
-        });
-        document.querySelector('#fs-clear-gps-btn')?.addEventListener('click', () => {
-            const disp = document.querySelector('#fs-gps-display');
-            const latEl = document.querySelector('#fs-latitude');
-            const lonEl = document.querySelector('#fs-longitude');
-            const clearBtn = document.querySelector('#fs-clear-gps-btn');
-            if (latEl) latEl.value = '';
-            if (lonEl) lonEl.value = '';
-            if (disp) disp.textContent = 'No GPS tag captured yet';
-            if (clearBtn) clearBtn.hidden = true;
-        });
-
-        // Reset Survey Form
-        const resetFieldSurveyForm = () => {
-            document.querySelector('#fs-survey-form')?.reset();
-            const dupBox = document.querySelector('#fs-dup-warning');
-            if (dupBox) dupBox.hidden = true;
-            document.querySelector('#fs-clear-gps-btn')?.click();
-        };
-        document.querySelector('#fs-reset-form-btn')?.addEventListener('click', resetFieldSurveyForm);
-
-        // Submit House-to-House Field Survey
-        document.querySelector('#fs-survey-form')?.addEventListener('submit', async (event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const consentEl = document.querySelector('#fs-consent-checkbox');
-            if (!consentEl?.checked) {
-                showToast('Informed consent (RA 10173) is required before submitting.');
-                consentEl?.focus();
-                return;
-            }
-            const fd = new FormData(form);
-            const fsFirstName = String(fd.get('first_name') || '').trim().replace(/\s+/g, ' ');
-            const fsMiddleInitial = normalizeMiddleInitial(fd.get('middle_initial'));
-            const fsLastName = String(fd.get('last_name') || '').trim().replace(/\s+/g, ' ');
-            const fsSuffix = normalizeNameSuffix(fd.get('suffix'));
-            if (!fsFirstName || !fsLastName) {
-                showToast('Please enter both First Name and Last Name.');
-                if (!fsFirstName) document.querySelector('#fs-first-name')?.focus();
-                else document.querySelector('#fs-last-name')?.focus();
-                return;
-            }
-            const fsFullName = composeResidentFullName({
-                first_name: fsFirstName,
-                middle_initial: fsMiddleInitial,
-                last_name: fsLastName,
-                suffix: fsSuffix
-            });
-            const payload = {
-                consent_given: true,
-                campaign_id: fd.get('campaign_id') || null,
-                first_name: fsFirstName,
-                middle_initial: fsMiddleInitial,
-                last_name: fsLastName,
-                suffix: fsSuffix,
-                full_name: fsFullName,
-                household_role: String(fd.get('household_role') || 'Head'),
-                is_head: String(fd.get('household_role') || '') === 'Head',
-                household: String(fd.get('household') || '').trim(),
-                family_no: String(fd.get('family_no') || '').trim(),
-                purok: String(fd.get('purok') || '').trim(),
-                address: String(fd.get('address') || '').trim(),
-                date_of_birth: String(fd.get('date_of_birth') || '').trim() || null,
-                age: fd.get('age') ? Number(fd.get('age')) : null,
-                gender: String(fd.get('gender') || '').trim(),
-                marital_status: String(fd.get('marital_status') || '').trim(),
-                phone: String(fd.get('phone') || '').trim(),
-                email: String(fd.get('email') || '').trim(),
-                residence_type: String(fd.get('residence_type') || '').trim(),
-                educational_attainment: String(fd.get('educational_attainment') || '').trim(),
-                is_voter: Boolean(form.querySelector('input[name="is_voter"]')?.checked),
-                is_pwd: Boolean(form.querySelector('input[name="is_pwd"]')?.checked),
-                is_senior: Boolean(form.querySelector('input[name="is_senior"]')?.checked),
-                is_solo_parent: Boolean(form.querySelector('input[name="is_solo_parent"]')?.checked),
-                is_4ps: Boolean(form.querySelector('input[name="is_4ps"]')?.checked),
-                is_pregnant: Boolean(form.querySelector('input[name="is_pregnant"]')?.checked),
-                is_young_parent: Boolean(form.querySelector('input[name="is_young_parent"]')?.checked),
-                is_lgbt: Boolean(form.querySelector('input[name="is_lgbt"]')?.checked),
-                latitude: fd.get('latitude') ? Number(fd.get('latitude')) : null,
-                longitude: fd.get('longitude') ? Number(fd.get('longitude')) : null,
-                notes: String(fd.get('notes') || '').trim(),
-                allow_duplicate: Boolean(document.querySelector('#fs-allow-dup-checkbox')?.checked)
-            };
-
-            const submitBtn = document.querySelector('#fs-submit-survey-btn');
-            if (submitBtn) submitBtn.disabled = true;
-            try {
-                const resp = await fetch('/api/surveys/responses', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const result = await resp.json();
-                if (resp.status === 409 && result.duplicate) {
-                    const dupBox = document.querySelector('#fs-dup-warning');
-                    const dupTxt = document.querySelector('#fs-dup-warning-text');
-                    if (dupTxt) dupTxt.textContent = result.error || 'Duplicate resident detected.';
-                    if (dupBox) dupBox.hidden = false;
-                    showToast('Duplicate resident warning — please verify before submitting');
-                    return;
-                }
-                if (!resp.ok) {
-                    showToast(result.error || 'Could not submit field survey');
-                    return;
-                }
-                showToast('Field survey saved & synced to central Resident Database!');
-                const keepCampaign = document.querySelector('#fs-campaign-select')?.value || '';
-                resetFieldSurveyForm();
-                if (keepCampaign && document.querySelector('#fs-campaign-select')) {
-                    document.querySelector('#fs-campaign-select').value = keepCampaign;
-                }
-                await loadFieldSurveys();
-                loadDashboard();
-            } catch {
-                showToast('Network error while submitting field survey');
-            } finally {
-                if (submitBtn) submitBtn.disabled = false;
-            }
-        });
-
-        // Campaign Card Actions (Conduct Survey / Update Status)
-        document.querySelector('#fs-campaigns-list')?.addEventListener('click', async (event) => {
-            const startBtn = event.target.closest('.fs-start-survey-btn');
-            if (startBtn) {
-                const cid = startBtn.dataset.id;
-                const purok = startBtn.dataset.purok;
-                const sel = document.querySelector('#fs-campaign-select');
-                if (sel) sel.value = cid;
-                const purokSel = document.querySelector('#fs-purok');
-                if (purokSel && purok && [...purokSel.options].some((o) => o.value === purok)) {
-                    purokSel.value = purok;
-                }
-                switchFieldSurveyTab('conduct');
-                document.querySelector('#fs-first-name')?.focus();
-                return;
-            }
-            const statusBtn = event.target.closest('.fs-camp-status-btn');
-            if (statusBtn) {
-                const cid = statusBtn.dataset.id;
-                const nextStatus = statusBtn.dataset.status;
-                try {
-                    const resp = await fetch(`/api/surveys/campaigns/${encodeURIComponent(cid)}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ status: nextStatus })
-                    });
-                    const result = await resp.json();
-                    showToast(resp.ok ? `Campaign marked as ${nextStatus}` : (result.error || 'Could not update campaign'));
-                    if (resp.ok) await loadFieldSurveys();
-                } catch {
-                    showToast('Could not reach server');
-                }
-            }
-        });
-
-        // Create Survey Campaign Modal
-        const fsCampaignModal = document.querySelector('#fs-campaign-modal');
-        document.querySelector('#fs-open-campaign-modal-btn')?.addEventListener('click', () => {
-            if (fsCampaignModal) fsCampaignModal.hidden = false;
-            if (window.lucide) lucide.createIcons();
-        });
-        const closeFsCampaignModal = () => { if (fsCampaignModal) fsCampaignModal.hidden = true; };
-        document.querySelector('#fs-close-campaign-modal')?.addEventListener('click', closeFsCampaignModal);
-        document.querySelector('#fs-cancel-campaign-modal')?.addEventListener('click', closeFsCampaignModal);
-        fsCampaignModal?.addEventListener('click', (e) => { if (e.target === fsCampaignModal) closeFsCampaignModal(); });
-
-        document.querySelector('#fs-campaign-form')?.addEventListener('submit', async (event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const fd = new FormData(form);
-            const colSel = document.querySelector('#fsc-collector');
-            const selectedOpt = colSel?.options[colSel.selectedIndex];
-            const payload = {
-                title: String(fd.get('title') || '').trim(),
-                target_purok: String(fd.get('target_purok') || 'All Puroks'),
-                target_households: Number(fd.get('target_households') || 50),
-                deadline: String(fd.get('deadline') || '').trim() || null,
-                description: String(fd.get('description') || '').trim() || null,
-                assigned_collector_email: colSel?.value || null,
-                assigned_collector_id: selectedOpt?.dataset?.id || null,
-                assigned_collector_name: selectedOpt?.dataset?.name || null
-            };
-            try {
-                const resp = await fetch('/api/surveys/campaigns', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const result = await resp.json();
-                showToast(resp.ok ? 'Survey campaign created & assigned!' : (result.error || 'Could not create campaign'));
-                if (resp.ok) {
-                    form.reset();
-                    closeFsCampaignModal();
-                    switchFieldSurveyTab('campaigns');
-                    await loadFieldSurveys();
-                }
-            } catch {
-                showToast('Could not reach server');
-            }
-        });
-
         // Automatically refresh active view after background/reconnection sync finishes
         window.addEventListener('smartbarangay:synced', () => {
             Object.keys(pageData).forEach((k) => delete pageData[k]);
@@ -12140,7 +12004,6 @@
             loadNotifications();
             const activeSection = document.querySelector('.nav-item.active[data-section]')?.dataset?.section || 'Dashboard';
             if (activeSection === 'Residents') loadResidents();
-            else if (activeSection === 'Field Surveys') loadFieldSurveys();
             else if (activeSection === 'Manage Officials') loadOfficials();
             else if (activeSection === 'Weather & Alerts') refreshWeather();
             else if (activeSection !== 'Dashboard' && activeSection !== 'Profile' && activeSection !== 'Settings') {

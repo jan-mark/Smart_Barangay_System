@@ -1,1 +1,32 @@
-{}
+{
+  "2759087b-d8ac-4360-af9f-08dc198aeefc": {
+    "status": "Archived",
+    "phone": "09552194473"
+  },
+  "email:jemaica.sicad@evsu.edu.ph": {
+    "status": "Archived",
+    "phone": "09552194473"
+  },
+  "e4d12877-6e96-448d-ba8d-7ecffcc4ab3d": {
+    "status": "Active",
+    "phone": "09471450026"
+  },
+  "email:luisadejano14@gmail.com": {
+    "status": "Active",
+    "phone": "09471450026"
+  },
+  "90b86d37-0eaf-49b0-a935-56cbbd07e36c": {
+    "status": "Active",
+    "phone": "09700895811"
+  },
+  "email:zamoraemily263@gmail.com": {
+    "status": "Active",
+    "phone": "09700895811"
+  },
+  "036def55-71bc-436a-a9d2-9a2370cdb65a": {
+    "status": "Active"
+  },
+  "email:lucitacerna92@gmail.com": {
+    "status": "Active"
+  }
+}

@@ -1,5 +1,6 @@
 
 import os
+import base64
 import csv
 import hashlib
 import hmac
@@ -8,6 +9,7 @@ import re
 import secrets
 import socket
 import time
+import uuid
 from datetime import date, datetime, timedelta
 from functools import wraps
 from urllib.parse import urlencode
@@ -56,7 +58,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=_is_https_env,
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
-    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+    MAX_CONTENT_LENGTH=20 * 1024 * 1024,
 )
 
 @app.after_request
@@ -1996,6 +1998,70 @@ def announcements():
     return table_endpoint("announcements")
 
 
+ANNOUNCEMENT_IMAGE_MAX_BYTES = 10 * 1024 * 1024  # 10 MB standard photo upload limit
+ANNOUNCEMENT_ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+ANNOUNCEMENT_ALLOWED_MIMES = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+
+
+def _sanitize_announcement_image_url(raw_val) -> str | None:
+    if raw_val is None:
+        return None
+    val = str(raw_val).strip()
+    if not val:
+        return None
+    if val.startswith("/static/uploads/announcements/") or val.startswith("https://") or val.startswith("http://"):
+        return val
+    if val.startswith("data:image/") and ";base64," in val:
+        return val
+    return None
+
+
+@app.post("/api/announcements/upload-image")
+@module_required("Announcements")
+def upload_announcement_image():
+    file = request.files.get("image")
+    if not file or not file.filename:
+        return jsonify({"error": "Please select an image file to upload."}), 400
+    orig_name = str(file.filename).strip()
+    ext = os.path.splitext(orig_name)[1].lower()
+    mime = (file.mimetype or "").lower().strip()
+    if ext not in ANNOUNCEMENT_ALLOWED_EXTS:
+        ext = ANNOUNCEMENT_ALLOWED_MIMES.get(mime, "")
+    if ext not in ANNOUNCEMENT_ALLOWED_EXTS:
+        return jsonify({"error": "Unsupported image format. Please upload JPG, PNG, WEBP, or GIF."}), 400
+    data = file.read(ANNOUNCEMENT_IMAGE_MAX_BYTES + 1)
+    if not data:
+        return jsonify({"error": "Uploaded image file is empty."}), 400
+    if len(data) > ANNOUNCEMENT_IMAGE_MAX_BYTES:
+        return jsonify({"error": "Image is too large. Maximum allowed size is 10 MB."}), 413
+
+    filename = f"ann_{uuid.uuid4().hex}{ext}"
+    upload_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "static", "uploads", "announcements")
+    try:
+        os.makedirs(upload_dir, exist_ok=True)
+        dest_path = os.path.join(upload_dir, filename)
+        with open(dest_path, "wb") as fh:
+            fh.write(data)
+        return jsonify({
+            "image_url": f"/static/uploads/announcements/{filename}",
+            "size_bytes": len(data),
+        }), 201
+    except OSError:
+        # Fallback for read-only serverless filesystems (e.g., Vercel)
+        safe_mime = mime if mime in ANNOUNCEMENT_ALLOWED_MIMES else ("image/png" if ext == ".png" else "image/jpeg")
+        b64 = base64.b64encode(data).decode("ascii")
+        return jsonify({
+            "image_url": f"data:{safe_mime};base64,{b64}",
+            "size_bytes": len(data),
+        }), 201
+
+
 @app.post("/api/announcements")
 @module_required("Announcements")
 def create_announcement():
@@ -2005,6 +2071,7 @@ def create_announcement():
     audience = str(payload.get("audience") or "All Residents").strip() or "All Residents"
     is_urgent = bool(payload.get("is_urgent", False))
     is_pinned = bool(payload.get("is_pinned", False))
+    image_url = _sanitize_announcement_image_url(payload.get("image_url"))
     raw_category = str(payload.get("category") or "").strip()
     if raw_category in ANNOUNCEMENT_CATEGORIES:
         category = raw_category
@@ -2015,21 +2082,24 @@ def create_announcement():
     if description and len(description) > 2000:
         return jsonify({"error": "Announcement description must be 2000 characters or fewer"}), 400
     try:
+        row_data = {
+            "category": category,
+            "title": title,
+            "description": description,
+            "audience": audience,
+            "author": current_user().get("full_name", current_user()["email"]),
+            "published_at": manila_today().isoformat(),
+            "status": "Active",
+            "is_urgent": is_urgent,
+            "is_pinned": is_pinned,
+        }
+        if image_url:
+            row_data["image_url"] = image_url
         return jsonify(
             {
                 "data": supabase_repository.insert_row(
                     "announcements",
-                    {
-                        "category": category,
-                        "title": title,
-                        "description": description,
-                        "audience": audience,
-                        "author": current_user().get("full_name", current_user()["email"]),
-                        "published_at": manila_today().isoformat(),
-                        "status": "Active",
-                        "is_urgent": is_urgent,
-                        "is_pinned": is_pinned,
-                    },
+                    row_data,
                 )
             }
         ), 201
@@ -2069,6 +2139,8 @@ def update_announcement(announcement_id: int):
             updates["category"] = "Emergency" if is_urgent else "General"
     if "is_pinned" in payload:
         updates["is_pinned"] = bool(payload.get("is_pinned"))
+    if "image_url" in payload:
+        updates["image_url"] = _sanitize_announcement_image_url(payload.get("image_url"))
     if "category" in payload:
         cat = str(payload.get("category") or "").strip()
         if cat in ANNOUNCEMENT_CATEGORIES:
@@ -4055,6 +4127,53 @@ def _build_resident_sector_string(
     return ", ".join(sectors)
 
 
+def _generate_resident_temp_password(length: int = 12) -> str:
+    """Generate a cryptographically secure one-time temporary password for personal handover."""
+    upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    lower = "abcdefghijkmnopqrstuvwxyz"
+    digits = "23456789"
+    symbols = "@#$%&*!"
+    all_chars = upper + lower + digits + symbols
+    chars = [
+        secrets.choice(upper),
+        secrets.choice(lower),
+        secrets.choice(digits),
+        secrets.choice(symbols),
+    ] + [secrets.choice(all_chars) for _ in range(max(4, length - 4))]
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+def _send_resident_registration_confirmation_email(to_email: str, full_name: str) -> dict:
+    """Send a registration confirmation email ONLY — never includes username, password, or login credentials."""
+    brgy = get_barangay_settings()
+    brgy_name = brgy.get("barangay_name") or "Barangay Don Felipe Larrazabal"
+    municipality = brgy.get("municipality") or "Ormoc City"
+    province = brgy.get("province") or "Leyte"
+    subject = f"SmartBarangay Registration Confirmation - {brgy_name}"
+    body = (
+        f"Dear {full_name},\n\n"
+        f"Welcome to SmartBarangay!\n\n"
+        f"This email confirms that your resident profile has been successfully registered and activated "
+        f"in the SmartBarangay system of {brgy_name}, {municipality}, {province}.\n\n"
+        f"Your SmartBarangay application account has been prepared and linked to your official resident record.\n\n"
+        f"Next Step - Obtain Your Login Credentials:\n"
+        f"For your security, login credentials are not sent via email. Please visit the Barangay Office "
+        f"personally with a valid ID so authorized Barangay Personnel can provide your initial login credentials.\n\n"
+        f"Once you receive your credentials at the Barangay Office, you can sign in to the SmartBarangay "
+        f"application (you will be prompted to set your own personal password on your first login) to access "
+        f"barangay announcements, document requests, and resident services.\n\n"
+        f"Thank you,\n"
+        f"{brgy_name} Administration"
+    )
+    return _send_gmail_notification(
+        to_email=to_email,
+        subject=subject,
+        body=body,
+        resident_name=full_name,
+    )
+
+
 @app.post("/api/residents")
 @module_required("Residents")
 def create_resident():
@@ -4105,6 +4224,22 @@ def create_resident():
             age = 1
         if gender not in {"Female", "Male", "Other"}:
             return jsonify({"error": "Choose a valid sex / gender"}), 400
+
+        full_name_clean = str(payload["full_name"]).strip()
+        clean_email = str(payload.get("email", "")).strip().lower() or None
+
+        # Prevent duplicate resident records (by same email or same full_name + date_of_birth)
+        existing_residents = supabase_repository.list_residents() or []
+        norm_name = " ".join(full_name_clean.lower().split())
+        for ex in existing_residents:
+            ex_email = str(ex.get("email") or "").strip().lower()
+            ex_name = " ".join(str(ex.get("full_name") or "").lower().split())
+            ex_dob = str(ex.get("date_of_birth") or "").strip()
+            if clean_email and ex_email and ex_email == clean_email:
+                return jsonify({"error": f"A resident record with email '{clean_email}' already exists ({ex.get('full_name')})."}), 409
+            if date_of_birth and ex_dob and ex_name == norm_name and ex_dob == date_of_birth:
+                return jsonify({"error": f"A resident record for '{full_name_clean}' with the same Date of Birth already exists."}), 409
+
         is_head = bool(payload.get("is_head", False))
         household_role = str(payload.get("household_role", "Head" if is_head else "Member")).strip() or ("Head" if is_head else "Member")
         if household_role.lower() in ("head", "head of the family", "household head", "household leader", "leader"):
@@ -4131,7 +4266,6 @@ def create_resident():
                 age=age,
             )
 
-        full_name_clean = str(payload["full_name"]).strip()
         raw_hh = str(payload.get("household", "")).strip()
         resolved_hh = _resolve_household_for_resident(
             full_name_clean, raw_hh, is_head, last_name=last_name
@@ -4148,15 +4282,17 @@ def create_resident():
         family_planning = str(payload.get("family_planning") or "").strip() or None
         educational_attainment = str(payload.get("educational_attainment") or "").strip() or None
         residence_type = str(payload.get("residence_type") or "").strip() or None
+        religion = str(payload.get("religion") or "").strip() or None
 
-        user = current_user() or {}
-        can_verify = _can_verify_residents(user)
-        req_status = str(payload.get("status", "Pending")).strip()
-        if req_status not in {"Verified", "Pending", "Inactive"}:
-            req_status = "Pending"
-        if not can_verify:
-            # Non-admin accounts always register new residents as Pending for Admin verification
-            req_status = "Pending"
+        # Automatic Active status on resident registration (no Pending / waiting period).
+        # DB stores 'Verified' to stay compatible with existing Supabase CHECK constraint,
+        # while UI and API treat Active/Verified as Active.
+        raw_req_status = str(payload.get("status") or "Active").strip()
+        is_deceased = bool(payload.get("is_deceased", False)) or raw_req_status == "Deceased"
+        if is_deceased or raw_req_status == "Inactive":
+            db_status = "Inactive"
+        else:
+            db_status = "Verified"
 
         resident = supabase_repository.add_resident({
             "full_name": full_name_clean,
@@ -4174,6 +4310,7 @@ def create_resident():
             "family_planning": family_planning,
             "educational_attainment": educational_attainment,
             "residence_type": residence_type,
+            "religion": religion,
             "is_head": is_head,
             "is_pwd": is_pwd,
             "is_senior": is_senior,
@@ -4182,16 +4319,80 @@ def create_resident():
             "is_pregnant": is_pregnant,
             "is_young_parent": is_young_parent,
             "is_4ps": is_4ps,
+            "is_deceased": is_deceased,
             "sector": sector,
-            "email": str(payload.get("email", "")).strip() or None,
+            "email": clean_email,
             "phone": str(payload.get("phone", "")).strip() or None,
             "age": age,
             "gender": gender,
             "resident_since": manila_today().isoformat(),
-            "status": req_status,
+            "status": db_status,
         })
-        record_audit_log("CREATE_RESIDENT", "Residents", f"Registered resident {full_name_clean} (Household {resolved_hh}, Status: {req_status}).", severity="info")
-        return jsonify({"data": resident}), 201
+
+        # Automatic SmartBarangay Resident Account Creation & Confirmation Email (non-blocking on email failure)
+        account_info = {"provisioned": False, "created_new": False, "error": None}
+        email_info = {"attempted": False, "sent": False, "error": None}
+        now_iso = manila_now().isoformat()
+        meta_updates: dict[str, object] = {}
+
+        if clean_email and not is_deceased:
+            try:
+                temp_pw = _generate_resident_temp_password()
+                prov = supabase_repository.provision_resident_account(
+                    email=clean_email,
+                    full_name=full_name_clean,
+                    password=temp_pw,
+                    resident_id=resident.get("id"),
+                    phone=str(payload.get("phone", "")).strip() or None,
+                    reset_password=False,
+                )
+                account_info = {
+                    "provisioned": True,
+                    "created_new": bool(prov.get("created_new")),
+                    "user_id": prov.get("user_id"),
+                    "email": clean_email,
+                    "error": None,
+                }
+                meta_updates.update({
+                    "account_user_id": prov.get("user_id"),
+                    "account_email": clean_email,
+                    "account_created_at": now_iso,
+                    "must_change_password": True,
+                })
+            except Exception as acc_err:
+                app.logger.warning("Resident account auto-provisioning warning for %s: %s", clean_email, acc_err)
+                account_info["error"] = str(acc_err)
+
+            email_info["attempted"] = True
+            try:
+                mail_res = _send_resident_registration_confirmation_email(clean_email, full_name_clean)
+                email_info["sent"] = bool(mail_res.get("smtp_delivered"))
+                email_info["error"] = mail_res.get("smtp_error")
+                if email_info["sent"]:
+                    meta_updates["confirmation_email_sent"] = True
+                    meta_updates["confirmation_email_sent_at"] = now_iso
+            except Exception as mail_err:
+                app.logger.warning("Resident confirmation email failed for %s: %s", clean_email, mail_err)
+                email_info["error"] = str(mail_err)
+
+        if meta_updates and resident.get("id") is not None:
+            try:
+                resident = supabase_repository.update_row("residents", int(resident["id"]), meta_updates)
+            except Exception:
+                pass
+
+        display_status = "Deceased" if is_deceased else ("Inactive" if db_status == "Inactive" else "Active")
+        record_audit_log(
+            "CREATE_RESIDENT",
+            "Residents",
+            f"Registered resident {full_name_clean} (Household {resolved_hh}, Status: {display_status}, Account: {'Prepared' if account_info['provisioned'] else 'None'}).",
+            severity="info",
+        )
+        return jsonify({
+            "data": resident,
+            "account": account_info,
+            "email_delivery": email_info,
+        }), 201
     except ValueError:
         return jsonify({"error": "Age must be a whole number"}), 400
     except RuntimeError as error:
@@ -4222,6 +4423,7 @@ def update_resident(resident_id: int):
         "family_planning",
         "educational_attainment",
         "residence_type",
+        "religion",
         "sector",
     ):
         if field in payload:
@@ -4373,14 +4575,24 @@ def update_resident(resident_id: int):
     user = current_user() or {}
     can_verify = _can_verify_residents(user)
     existing_status = str(existing.get("status") or "Pending").strip()
-    if "status" in payload:
-        status = str(payload["status"]).strip()
+    if "status" in payload or "is_deceased" in payload:
+        raw_status = str(payload.get("status", existing_status)).strip()
+        marked_deceased = bool(payload.get("is_deceased", False)) or raw_status == "Deceased"
+        if raw_status == "Deceased":
+            status = "Inactive"
+        elif raw_status == "Active":
+            status = "Verified"
+        else:
+            status = raw_status
         if status not in {"Verified", "Pending", "Inactive"}:
-            return jsonify({"error": "Invalid resident status"}), 400
-        if status == "Verified" and not can_verify:
-            if existing_status != "Verified":
-                return jsonify({"error": "Only Admins can verify pending or inactive residents."}), 403
+            return jsonify({"error": "Invalid resident status. Allowed: Active, Inactive, Deceased."}), 400
         updates["status"] = status
+        if marked_deceased:
+            updates["is_deceased"] = True
+        elif "status" in payload and status in {"Verified", "Pending"}:
+            updates["is_deceased"] = False
+        elif "status" in payload and status == "Inactive" and not payload.get("is_deceased"):
+            updates["is_deceased"] = False
     if not updates:
         return jsonify({"error": "No resident changes were provided"}), 400
     if "full_name" in updates and not updates["full_name"]:
@@ -4390,7 +4602,10 @@ def update_resident(resident_id: int):
     try:
         resident = supabase_repository.update_row("residents", resident_id, updates)
         new_status = updates.get("status")
-        if new_status and new_status != existing_status:
+        if updates.get("is_deceased"):
+            res_label = str(updates.get("full_name") or existing.get("full_name") or f"ID #{resident_id}")
+            record_audit_log("DECEASED_RESIDENT", "Residents", f"Marked resident {res_label} as Deceased (stored in Archives).", severity="info")
+        elif new_status and new_status != existing_status:
             res_label = str(updates.get("full_name") or existing.get("full_name") or f"ID #{resident_id}")
             if new_status == "Verified":
                 record_audit_log("VERIFY_RESIDENT", "Residents", f"Verified resident {res_label}.", severity="info")
@@ -4402,6 +4617,91 @@ def update_resident(resident_id: int):
     except Exception as error:
         app.logger.exception("Could not update resident")
         return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/residents/<int:resident_id>/issue-credentials")
+@module_required("Residents")
+def issue_resident_credentials(resident_id: int):
+    """Securely generates a one-time temporary password for personal handover at the Barangay Office.
+    Never stored in plain text and never sent via email; requires password change on first login."""
+    existing = supabase_repository.get_row("residents", resident_id)
+    if not existing:
+        return jsonify({"error": "Resident record not found."}), 404
+    email = str(existing.get("email") or existing.get("account_email") or "").strip().lower()
+    if not email or "@" not in email:
+        return jsonify({"error": "This resident does not have a registered email address. Please edit the resident profile and add an email first."}), 400
+    full_name = str(existing.get("full_name") or "Resident").strip()
+    temp_password = _generate_resident_temp_password()
+    try:
+        prov = supabase_repository.provision_resident_account(
+            email=email,
+            full_name=full_name,
+            password=temp_password,
+            resident_id=resident_id,
+            phone=str(existing.get("phone") or "").strip() or None,
+            reset_password=True,
+        )
+        now_iso = manila_now().isoformat()
+        supabase_repository.update_row("residents", resident_id, {
+            "account_user_id": prov.get("user_id"),
+            "account_email": email,
+            "must_change_password": True,
+            "credentials_issued_at": now_iso,
+        })
+        record_audit_log(
+            "ISSUE_RESIDENT_CREDENTIALS",
+            "Residents",
+            f"Issued temporary login credentials in-person for {full_name} ({email}).",
+            severity="info",
+        )
+        return jsonify({
+            "data": {
+                "resident_id": resident_id,
+                "full_name": full_name,
+                "email": email,
+                "temporary_password": temp_password,
+                "must_change_password": True,
+                "issued_at": now_iso,
+            }
+        })
+    except Exception as error:
+        app.logger.exception("Could not issue resident credentials")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/residents/<int:resident_id>/resend-confirmation")
+@module_required("Residents")
+def resend_resident_confirmation_email(resident_id: int):
+    """Resends the registration confirmation email ONLY (no credentials, no duplicate accounts)."""
+    existing = supabase_repository.get_row("residents", resident_id)
+    if not existing:
+        return jsonify({"error": "Resident record not found."}), 404
+    email = str(existing.get("email") or existing.get("account_email") or "").strip().lower()
+    if not email or "@" not in email:
+        return jsonify({"error": "This resident does not have a registered email address."}), 400
+    full_name = str(existing.get("full_name") or "Resident").strip()
+    mail_res = _send_resident_registration_confirmation_email(email, full_name)
+    sent = bool(mail_res.get("smtp_delivered"))
+    if sent:
+        try:
+            supabase_repository.update_row("residents", resident_id, {
+                "confirmation_email_sent": True,
+                "confirmation_email_sent_at": manila_now().isoformat(),
+            })
+        except Exception:
+            pass
+        record_audit_log(
+            "RESEND_REGISTRATION_EMAIL",
+            "Residents",
+            f"Resent registration confirmation email to {full_name} ({email}).",
+            severity="info",
+        )
+    return jsonify({
+        "sent": sent,
+        "email": email,
+        "error": mail_res.get("smtp_error"),
+        "delivery": mail_res.get("delivery"),
+    }), (200 if sent else 503)
 
 
 @app.delete("/api/residents/<int:resident_id>")
@@ -4420,12 +4720,70 @@ def delete_resident(resident_id: int):
 # Smart Field Survey Module (#1)
 # ============================================================================
 SURVEY_CAMPAIGN_STATUSES = {"Active", "Completed", "Paused", "Archived"}
+SURVEY_ASSIGNMENT_SCOPES = {"Purok", "Households", "Families"}
+SURVEY_CHANGE_TYPES = {
+    "New Member",
+    "Newborn",
+    "Death",
+    "Transfer In",
+    "Transfer Out",
+    "Household Update",
+    "Demographic Update",
+}
+SURVEY_REVIEW_STATUSES = {"Pending Review", "Approved", "Rejected", "Revision Requested"}
 
 
 def _can_manage_surveys(user: dict | None) -> bool:
     if not user:
         return False
-    return str(user.get("role") or "").strip().lower() in {"super_admin", "admin"}
+    return str(user.get("role") or "").strip().lower() in {"super_admin", "admin", "barangay_official", "official"}
+
+
+def _is_popcom_official(off: dict) -> bool:
+    blob = " ".join([
+        str(off.get("position") or ""),
+        str(off.get("department") or ""),
+        str(off.get("role") or ""),
+    ]).lower()
+    return any(tok in blob for tok in ("popcom", "population", "collector", "survey", "census"))
+
+
+def _build_households_catalog() -> list[dict]:
+    try:
+        all_res = supabase_repository.list_residents() or []
+    except Exception:
+        return []
+    active = [
+        r for r in all_res
+        if str(r.get("status") or "").strip().lower() not in ("inactive", "deceased")
+        and not bool(r.get("is_deceased"))
+    ]
+    by_hh: dict[str, list[dict]] = {}
+    for r in active:
+        hh = str(r.get("household") or "").strip()
+        if not hh or hh.upper() == "UNASSIGNED":
+            continue
+        by_hh.setdefault(hh, []).append(r)
+    catalog = []
+    for hh, members in sorted(by_hh.items()):
+        head = next((m for m in members if m.get("is_head") or m.get("household_role") == "Head"), members[0])
+        addr = str(head.get("address") or "")
+        purok_m = re.search(r"(Purok\s*\d+|Sitio\s+[A-Za-z0-9]+)", addr, re.IGNORECASE)
+        purok = purok_m.group(1) if purok_m else "General"
+        fams = {
+            str(m.get("family_no") or "").strip() or "DEFAULT"
+            for m in members
+        }
+        catalog.append({
+            "household": hh,
+            "head_name": head.get("full_name") or f"Household {hh}",
+            "purok": purok,
+            "address": addr,
+            "member_count": len(members),
+            "family_count": max(1, len(fams)),
+            "families": sorted([f for f in fams if f != "DEFAULT"]),
+        })
+    return catalog
 
 
 @app.get("/api/surveys/overview")
@@ -4439,6 +4797,8 @@ def surveys_overview():
         campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
         responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
 
+        campaign_title_map = {str(c.get("id") or ""): c.get("title") or f"Campaign #{c.get('id')}" for c in campaigns}
+
         # Group responses by campaign_id
         by_campaign: dict[str, list[dict]] = {}
         for r in responses:
@@ -4446,20 +4806,30 @@ def surveys_overview():
             by_campaign.setdefault(cid, []).append(r)
 
         enriched_campaigns = []
-        total_target_hh = 0
-        total_done_hh = 0
+        total_assigned_hh = 0
+        total_surveyed_hh = 0
+        total_completed_hh = 0
         active_count = 0
         for c in campaigns:
             cid = str(c.get("id") or "")
             c_resps = by_campaign.get(cid, [])
-            unique_hh = {
+            assigned_hh_list = c.get("assigned_households") if isinstance(c.get("assigned_households"), list) else []
+            surveyed_hh_set = {
                 str(r.get("household") or "").strip().upper()
                 for r in c_resps
                 if str(r.get("household") or "").strip()
             }
-            target_hh = max(1, int(c.get("target_households") or 1))
-            done_hh = len(unique_hh)
-            pct = min(100, round((done_hh / target_hh) * 100))
+            approved_hh_set = {
+                str(r.get("household") or "").strip().upper()
+                for r in c_resps
+                if str(r.get("household") or "").strip()
+                and str(r.get("review_status") or "Pending Review").strip().lower() == "approved"
+            }
+            target_hh = max(1, len(assigned_hh_list) if assigned_hh_list else int(c.get("target_households") or 1))
+            surveyed_cnt = len(surveyed_hh_set)
+            completed_cnt = len(approved_hh_set)
+            pending_cnt = max(0, target_hh - surveyed_cnt)
+            pct = min(100, round((surveyed_cnt / target_hh) * 100))
             status = str(c.get("status") or "Active").strip()
             deadline = str(c.get("deadline") or "").strip()
             is_overdue = bool(deadline and status == "Active" and deadline < today_iso and pct < 100)
@@ -4469,12 +4839,18 @@ def surveys_overview():
             if status == "Active":
                 active_count += 1
             if status != "Archived":
-                total_target_hh += target_hh
-                total_done_hh += min(done_hh, target_hh)
+                total_assigned_hh += target_hh
+                total_surveyed_hh += min(surveyed_cnt, target_hh)
+                total_completed_hh += min(completed_cnt, target_hh)
 
             enriched_campaigns.append({
                 **c,
-                "completed_households": done_hh,
+                "assignment_scope": c.get("assignment_scope") or ("Households" if assigned_hh_list else "Purok"),
+                "assigned_households": assigned_hh_list,
+                "assigned_count": target_hh,
+                "surveyed_households": surveyed_cnt,
+                "pending_households": pending_cnt,
+                "completed_households": completed_cnt,
                 "completed_residents": len(c_resps),
                 "completion_rate": pct,
                 "is_overdue": is_overdue,
@@ -4492,9 +4868,155 @@ def surveys_overview():
                     "email": off.get("email"),
                     "position": off.get("position") or off.get("role") or "Official",
                     "department": off.get("department") or "",
+                    "is_popcom": _is_popcom_official(off),
                 })
+            collectors.sort(key=lambda o: (0 if o["is_popcom"] else 1, str(o.get("full_name") or "").lower()))
         except Exception:
             collectors = []
+
+        households_catalog = _build_households_catalog()
+        hh_lookup = {str(h.get("household") or "").strip().upper(): h for h in households_catalog}
+
+        # Surveyor-level monitoring aggregation
+        surveyor_map: dict[str, dict] = {}
+        for c in enriched_campaigns:
+            if c.get("status") == "Archived":
+                continue
+            s_name = c.get("assigned_collector_name") or "Unassigned"
+            s_email = str(c.get("assigned_collector_email") or "").strip().lower()
+            s_key = s_email or s_name.lower()
+            entry = surveyor_map.setdefault(s_key, {
+                "surveyor_name": s_name,
+                "surveyor_email": s_email,
+                "campaigns_count": 0,
+                "assigned_households": 0,
+                "surveyed_households": 0,
+                "pending_households": 0,
+                "approved_households": 0,
+                "last_submission_at": None,
+            })
+            entry["campaigns_count"] += 1
+            entry["assigned_households"] += int(c.get("assigned_count") or 0)
+            entry["surveyed_households"] += int(c.get("surveyed_households") or 0)
+            entry["pending_households"] += int(c.get("pending_households") or 0)
+            entry["approved_households"] += int(c.get("completed_households") or 0)
+
+        enriched_responses = []
+        review_counts = {"pending": 0, "approved": 0, "rejected": 0, "revision": 0}
+        change_counts = {
+            "new_member": 0,
+            "newborn": 0,
+            "death": 0,
+            "transfer": 0,
+            "demographic_update": 0,
+        }
+        for r in responses:
+            rev_st = str(r.get("review_status") or "Pending Review").strip()
+            rev_low = rev_st.lower()
+            if rev_low == "approved":
+                review_counts["approved"] += 1
+            elif rev_low == "rejected":
+                review_counts["rejected"] += 1
+            elif "revision" in rev_low:
+                review_counts["revision"] += 1
+            else:
+                review_counts["pending"] += 1
+
+            ch_type = str(r.get("change_type") or "Household Update").strip()
+            ch_low = ch_type.lower()
+            added_cnt = 0
+            deceased_cnt = 0
+            transferred_cnt = 0
+            if "newborn" in ch_low:
+                change_counts["newborn"] += 1
+                added_cnt = 1
+            elif "death" in ch_low or "deceased" in ch_low:
+                change_counts["death"] += 1
+                deceased_cnt = 1
+            elif "transfer out" in ch_low:
+                change_counts["transfer"] += 1
+                transferred_cnt = 1
+            elif "transfer" in ch_low:
+                change_counts["transfer"] += 1
+                added_cnt = 1
+            elif "new member" in ch_low:
+                change_counts["new_member"] += 1
+                added_cnt = 1
+            else:
+                change_counts["demographic_update"] += 1
+
+            sub_p = r.get("submitted_payload") if isinstance(r.get("submitted_payload"), dict) else {}
+            hh_code = str(r.get("household") or "").strip().upper()
+            hh_info = hh_lookup.get(hh_code) or {}
+            base_pop = int(sub_p.get("previous_population") or hh_info.get("member_count") or 1)
+            added_cnt = int(sub_p.get("members_added") if sub_p.get("members_added") is not None else added_cnt)
+            deceased_cnt = int(sub_p.get("members_deceased") if sub_p.get("members_deceased") is not None else deceased_cnt)
+            transferred_cnt = int(sub_p.get("members_transferred") if sub_p.get("members_transferred") is not None else transferred_cnt)
+            updated_pop = int(sub_p.get("updated_population") if sub_p.get("updated_population") is not None else max(0, base_pop + added_cnt - deceased_cnt - transferred_cnt))
+
+            # Update surveyor last_submission_at
+            r_email = str(r.get("collector_email") or "").strip().lower()
+            r_name = str(r.get("collector_name") or "").strip()
+            s_key = r_email or r_name.lower()
+            if s_key in surveyor_map:
+                sub_ts = r.get("submitted_at") or r.get("created_at")
+                if sub_ts and (not surveyor_map[s_key]["last_submission_at"] or str(sub_ts) > str(surveyor_map[s_key]["last_submission_at"])):
+                    surveyor_map[s_key]["last_submission_at"] = sub_ts
+
+            enriched_responses.append({
+                **r,
+                "review_status": rev_st,
+                "change_type": ch_type,
+                "campaign_title": campaign_title_map.get(str(r.get("campaign_id") or ""), "General Survey"),
+                "family_id": sub_p.get("family_no") or r.get("household") or "—",
+                "household_head": sub_p.get("household_head") or hh_info.get("head_name") or r.get("resident_name") or "—",
+                "previous_population": base_pop,
+                "updated_population": updated_pop,
+                "members_added": added_cnt,
+                "members_deceased": deceased_cnt,
+                "members_transferred": transferred_cnt,
+            })
+
+        surveyor_monitoring = []
+        for s in surveyor_map.values():
+            asgn = max(1, s["assigned_households"]) if s["assigned_households"] else 0
+            pct = min(100, round((s["surveyed_households"] / asgn) * 100)) if asgn else 0
+            if s["assigned_households"] > 0 and s["approved_households"] >= s["assigned_households"]:
+                s_status = "Approved"
+            elif s["surveyed_households"] > 0:
+                s_status = "In Progress"
+            else:
+                s_status = "Pending"
+            surveyor_monitoring.append({
+                **s,
+                "completion_rate": pct,
+                "status": s_status,
+            })
+        surveyor_monitoring.sort(key=lambda x: (-x["assigned_households"], x["surveyor_name"].lower()))
+
+        # Unified chronological survey history (campaigns + submissions + approvals)
+        history_events = []
+        for c in enriched_campaigns:
+            history_events.append({
+                "event_type": "Campaign Assigned",
+                "timestamp": c.get("created_at") or c.get("start_date") or "",
+                "title": c.get("title") or f"Campaign #{c.get('id')}",
+                "household": f"{c.get('target_purok') or 'All Puroks'} ({c.get('assigned_count') or 0} HH)",
+                "actor": c.get("assigned_collector_name") or "Unassigned POPCOM",
+                "status": c.get("status") or "Active",
+                "details": f"Created by {c.get('created_by') or 'Admin'} · Scope: {c.get('assignment_scope') or 'Purok'}",
+            })
+        for r in enriched_responses:
+            history_events.append({
+                "event_type": "Survey Submitted" if r.get("review_status") == "Pending Review" else f"Review: {r.get('review_status')}",
+                "timestamp": r.get("reviewed_at") or r.get("submitted_at") or r.get("created_at") or "",
+                "title": f"{r.get('resident_name') or 'Resident'} ({r.get('change_type') or 'Update'})",
+                "household": f"HH {r.get('household') or '—'} · {r.get('purok') or ''}".strip(" ·"),
+                "actor": r.get("collector_name") or "POPCOM Surveyor",
+                "status": r.get("review_status") or "Pending Review",
+                "details": f"Reviewed by {r.get('reviewed_by')}" if r.get("reviewed_by") else f"Campaign: {r.get('campaign_title')}",
+            })
+        history_events.sort(key=lambda e: str(e.get("timestamp") or ""), reverse=True)
 
         all_unique_hh = {
             str(r.get("household") or "").strip().upper()
@@ -4506,22 +5028,34 @@ def surveys_overview():
             if r.get("latitude") not in (None, "") and r.get("longitude") not in (None, "")
         )
         consent_verified = sum(1 for r in responses if r.get("consent_given", True))
-        overall_rate = min(100, round((total_done_hh / total_target_hh) * 100)) if total_target_hh else 0
+        overall_rate = min(100, round((total_surveyed_hh / total_assigned_hh) * 100)) if total_assigned_hh else 0
 
         return jsonify({
             "data": {
                 "campaigns": enriched_campaigns,
-                "responses": responses[:200],
+                "responses": enriched_responses[:300],
                 "collectors": collectors,
+                "households_catalog": households_catalog,
+                "surveyor_monitoring": surveyor_monitoring,
+                "history": history_events[:250],
                 "can_manage": can_manage,
                 "summary": {
                     "total_campaigns": len([c for c in enriched_campaigns if c.get("status") != "Archived"]),
                     "active_campaigns": active_count,
+                    "assigned_households": total_assigned_hh,
+                    "surveyed_households": total_surveyed_hh,
+                    "pending_households": max(0, total_assigned_hh - total_surveyed_hh),
+                    "completed_households": total_completed_hh,
                     "total_responses": len(responses),
                     "unique_households": len(all_unique_hh),
                     "overall_completion_rate": overall_rate,
                     "gps_tagged_count": gps_tagged,
                     "consent_verified_count": consent_verified,
+                    "pending_reviews": review_counts["pending"],
+                    "approved_reviews": review_counts["approved"],
+                    "rejected_reviews": review_counts["rejected"],
+                    "revision_requested": review_counts["revision"],
+                    "composition_changes": change_counts,
                 },
             }
         })
@@ -4541,12 +5075,31 @@ def create_survey_campaign():
     if not title:
         return jsonify({"error": "Campaign title is required."}), 400
     target_purok = str(payload.get("target_purok") or "All Puroks").strip() or "All Puroks"
+    assignment_scope = str(payload.get("assignment_scope") or "Purok").strip()
+    if assignment_scope not in SURVEY_ASSIGNMENT_SCOPES:
+        assignment_scope = "Purok"
+    raw_hh = payload.get("assigned_households")
+    assigned_households = [
+        str(item).strip()
+        for item in (raw_hh if isinstance(raw_hh, list) else [])
+        if str(item).strip()
+    ]
     try:
-        target_households = int(payload.get("target_households") or 50)
+        default_target = len(assigned_households) if assigned_households else 50
+        target_households = int(payload.get("target_households") or default_target)
+        if assigned_households and assignment_scope in ("Households", "Families"):
+            target_households = max(len(assigned_households), 1)
         if target_households < 1 or target_households > 50000:
             return jsonify({"error": "Target households must be between 1 and 50,000."}), 400
     except (ValueError, TypeError):
         return jsonify({"error": "Target households must be a whole number."}), 400
+
+    start_date = str(payload.get("start_date") or "").strip() or None
+    if start_date:
+        try:
+            date.fromisoformat(start_date)
+        except ValueError:
+            return jsonify({"error": "Start date must be a valid date (YYYY-MM-DD)."}), 400
 
     deadline = str(payload.get("deadline") or "").strip() or None
     if deadline:
@@ -4565,16 +5118,24 @@ def create_survey_campaign():
         "description": description,
         "target_purok": target_purok,
         "target_households": target_households,
+        "assignment_scope": assignment_scope,
+        "assigned_households": assigned_households,
         "assigned_collector_id": assigned_id,
         "assigned_collector_name": assigned_name,
         "assigned_collector_email": assigned_email,
+        "start_date": start_date,
         "deadline": deadline,
         "status": "Active",
-        "created_by": user.get("full_name") or user.get("email") or "Barangay Official",
+        "created_by": user.get("full_name") or user.get("email") or "Barangay Admin",
     }
     try:
         created = supabase_repository.insert_row("survey_campaigns", record)
-        record_audit_log("CREATE_SURVEY_CAMPAIGN", "Field Surveys", f"Created survey campaign '{title}' ({target_purok}, target {target_households} HH).", severity="info")
+        record_audit_log(
+            "CREATE_SURVEY_CAMPAIGN",
+            "Field Surveys",
+            f"Created survey campaign '{title}' ({assignment_scope}: {target_purok}, {target_households} HH, POPCOM surveyor: {assigned_name or 'Unassigned'}).",
+            severity="info",
+        )
         return jsonify({"data": created}), 201
     except Exception as error:
         app.logger.exception("Could not create survey campaign")
@@ -4594,7 +5155,13 @@ def update_survey_campaign(campaign_id: int):
         if st not in SURVEY_CAMPAIGN_STATUSES:
             return jsonify({"error": "Invalid campaign status."}), 400
         updates["status"] = st
-    for field in ("title", "description", "target_purok", "assigned_collector_name", "assigned_collector_email", "assigned_collector_id", "deadline"):
+    if "assignment_scope" in payload:
+        sc = str(payload.get("assignment_scope") or "Purok").strip()
+        if sc in SURVEY_ASSIGNMENT_SCOPES:
+            updates["assignment_scope"] = sc
+    if "assigned_households" in payload and isinstance(payload.get("assigned_households"), list):
+        updates["assigned_households"] = [str(x).strip() for x in payload["assigned_households"] if str(x).strip()]
+    for field in ("title", "description", "target_purok", "assigned_collector_name", "assigned_collector_email", "assigned_collector_id", "start_date", "deadline"):
         if field in payload:
             updates[field] = str(payload.get(field) or "").strip() or None
     if "target_households" in payload and payload["target_households"] not in (None, ""):
@@ -4609,6 +5176,262 @@ def update_survey_campaign(campaign_id: int):
         return jsonify({"data": updated})
     except Exception as error:
         app.logger.exception("Could not update survey campaign")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/surveys/responses/<int:response_id>/review")
+@module_required("Field Surveys")
+def review_survey_submission(response_id: int):
+    """Admin reviews a POPCOM field survey submission: approve (+ sync to Residents), reject, or request revision."""
+    user = current_user() or {}
+    if not _can_manage_surveys(user):
+        return jsonify({"error": "Only Barangay Administrators can review and approve field survey submissions."}), 403
+
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action") or "").strip().lower()
+    review_notes = str(payload.get("review_notes") or "").strip() or None
+    if action not in {"approve", "reject", "request_revision"}:
+        return jsonify({"error": "Action must be 'approve', 'reject', or 'request_revision'."}), 400
+
+    responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
+    target = next((r for r in responses if str(r.get("id")) == str(response_id)), None)
+    if not target:
+        return jsonify({"error": "Survey submission not found."}), 404
+
+    reviewer_name = user.get("full_name") or user.get("email") or "Barangay Admin"
+    now_iso = manila_now().isoformat()
+
+    if action in {"reject", "request_revision"}:
+        new_status = "Rejected" if action == "reject" else "Revision Requested"
+        updated = supabase_repository.update_row("survey_responses", response_id, {
+            "review_status": new_status,
+            "review_notes": review_notes,
+            "reviewed_by": reviewer_name,
+            "reviewed_at": now_iso,
+        })
+        record_audit_log(
+            "REVIEW_SURVEY_SUBMISSION",
+            "Field Surveys",
+            f"Marked survey submission #{response_id} ({target.get('resident_name')}) as {new_status}.",
+            severity="info",
+        )
+        return jsonify({"data": updated, "synced": False})
+
+    # Approve & Synchronize with official Residents Management records
+    sub_data = target.get("submitted_payload") if isinstance(target.get("submitted_payload"), dict) else {}
+    change_type = str(target.get("change_type") or "Household Update").strip()
+    ch_low = change_type.lower()
+    synced_resident = None
+    synced_resident_id = target.get("synced_resident_id") or target.get("resident_id")
+
+    try:
+        all_residents = supabase_repository.list_residents() or []
+        matched = None
+        if synced_resident_id:
+            matched = next((r for r in all_residents if str(r.get("id")) == str(synced_resident_id)), None)
+        if not matched:
+            target_name_low = str(target.get("resident_name") or "").strip().lower()
+            target_hh_low = str(target.get("household") or "").strip().lower()
+            matched = next(
+                (
+                    r for r in all_residents
+                    if str(r.get("full_name") or "").strip().lower() == target_name_low
+                    and (not target_hh_low or str(r.get("household") or "").strip().lower() == target_hh_low)
+                ),
+                None,
+            )
+
+        if "death" in ch_low or "deceased" in ch_low:
+            if matched:
+                synced_resident = supabase_repository.update_row("residents", int(matched["id"]), {
+                    "status": "Inactive",
+                    "is_deceased": True,
+                })
+                synced_resident_id = matched["id"]
+        elif "transfer out" in ch_low:
+            if matched:
+                synced_resident = supabase_repository.update_row("residents", int(matched["id"]), {
+                    "status": "Inactive",
+                })
+                synced_resident_id = matched["id"]
+        else:
+            if matched:
+                res_updates = {"status": "Verified"}
+                for k in (
+                    "address", "household", "family_no", "household_role", "date_of_birth", "age",
+                    "gender", "marital_status", "educational_attainment", "residence_type", "religion",
+                    "phone", "email", "is_pwd", "is_senior", "is_solo_parent", "is_4ps", "is_pregnant",
+                    "is_young_parent", "is_lgbt", "is_voter", "latitude", "longitude",
+                ):
+                    if k in sub_data and sub_data[k] not in (None, ""):
+                        res_updates[k] = sub_data[k]
+                synced_resident = supabase_repository.update_row("residents", int(matched["id"]), res_updates)
+                synced_resident_id = matched["id"]
+            else:
+                age_val = int(sub_data.get("age") or 0)
+                if age_val < 1:
+                    age_val = 1
+                new_res_payload = {
+                    "full_name": sub_data.get("full_name") or target.get("resident_name") or "Resident",
+                    "first_name": sub_data.get("first_name") or "",
+                    "middle_initial": sub_data.get("middle_initial") or "",
+                    "last_name": sub_data.get("last_name") or "",
+                    "suffix": sub_data.get("suffix") or "",
+                    "address": sub_data.get("address") or target.get("address") or "Barangay Don Felipe Larrazabal",
+                    "household": sub_data.get("household") or target.get("household") or "UNASSIGNED",
+                    "family_no": sub_data.get("family_no") or None,
+                    "household_role": sub_data.get("household_role") or "Member",
+                    "is_head": bool(sub_data.get("is_head", False)),
+                    "date_of_birth": sub_data.get("date_of_birth") or None,
+                    "age": age_val,
+                    "gender": sub_data.get("gender") or "Other",
+                    "marital_status": sub_data.get("marital_status") or "Single",
+                    "educational_attainment": sub_data.get("educational_attainment") or None,
+                    "residence_type": sub_data.get("residence_type") or None,
+                    "religion": sub_data.get("religion") or None,
+                    "phone": sub_data.get("phone") or None,
+                    "email": sub_data.get("email") or None,
+                    "is_pwd": bool(sub_data.get("is_pwd", False)),
+                    "is_senior": bool(sub_data.get("is_senior", False)) or age_val >= 60,
+                    "is_solo_parent": bool(sub_data.get("is_solo_parent", False)),
+                    "is_4ps": bool(sub_data.get("is_4ps", False)),
+                    "is_pregnant": bool(sub_data.get("is_pregnant", False)),
+                    "is_young_parent": bool(sub_data.get("is_young_parent", False)),
+                    "is_lgbt": bool(sub_data.get("is_lgbt", False)),
+                    "is_voter": bool(sub_data.get("is_voter", False)),
+                    "status": "Verified",
+                    "resident_since": manila_today().isoformat(),
+                    "latitude": target.get("latitude"),
+                    "longitude": target.get("longitude"),
+                    "consent_given": bool(target.get("consent_given", True)),
+                    "survey_campaign_id": target.get("campaign_id"),
+                    "collected_by": target.get("collector_name"),
+                }
+                synced_resident = supabase_repository.add_resident(new_res_payload)
+                synced_resident_id = synced_resident.get("id")
+
+        updated_resp = supabase_repository.update_row("survey_responses", response_id, {
+            "review_status": "Approved",
+            "review_notes": review_notes,
+            "reviewed_by": reviewer_name,
+            "reviewed_at": now_iso,
+            "synced_to_residents": True,
+            "synced_resident_id": synced_resident_id,
+        })
+        record_audit_log(
+            "APPROVE_SURVEY_SUBMISSION",
+            "Field Surveys",
+            f"Approved & synced POPCOM submission #{response_id} ({target.get('resident_name')} · {change_type}) to Residents Management.",
+            severity="info",
+        )
+        return jsonify({
+            "data": updated_resp,
+            "synced": True,
+            "synced_resident": synced_resident,
+        })
+    except Exception as error:
+        app.logger.exception("Could not approve and sync survey submission")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.get("/api/popcom/assignments")
+@login_required
+def popcom_surveyor_assignments():
+    """Shared backend sync endpoint for the separate POPCOM Field Surveyor application."""
+    user = current_user() or {}
+    surveyor_email = str(request.args.get("surveyor_email") or user.get("email") or "").strip().lower()
+    try:
+        campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
+        responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
+        assigned = []
+        for c in campaigns:
+            if str(c.get("status") or "").strip() not in ("Active", "Paused"):
+                continue
+            c_email = str(c.get("assigned_collector_email") or "").strip().lower()
+            if surveyor_email and c_email and c_email != surveyor_email:
+                continue
+            assigned.append({
+                "id": c.get("id"),
+                "campaign_code": c.get("campaign_code"),
+                "title": c.get("title"),
+                "description": c.get("description"),
+                "target_purok": c.get("target_purok"),
+                "target_households": c.get("target_households"),
+                "assignment_scope": c.get("assignment_scope") or "Purok",
+                "assigned_households": c.get("assigned_households") or [],
+                "deadline": c.get("deadline"),
+                "status": c.get("status"),
+            })
+        revisions = [
+            r for r in responses
+            if str(r.get("review_status") or "").strip().lower() == "revision requested"
+            and (not surveyor_email or str(r.get("collector_email") or "").strip().lower() == surveyor_email)
+        ]
+        return jsonify({
+            "data": {
+                "surveyor_email": surveyor_email,
+                "assigned_campaigns": assigned,
+                "revisions_requested": revisions,
+            }
+        })
+    except Exception as error:
+        app.logger.exception("Could not fetch POPCOM surveyor assignments")
+        return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/popcom/submissions")
+@login_required
+def popcom_submit_survey():
+    """Shared backend submission endpoint for the separate POPCOM Field Surveyor app.
+    Queues submissions as 'Pending Review' for Admin approval before syncing to Residents Management."""
+    user = current_user() or {}
+    payload = request.get_json(silent=True) or {}
+    if not bool(payload.get("consent_given")):
+        return jsonify({"error": "RA 10173 informed consent is required."}), 400
+
+    resident_name = str(payload.get("resident_name") or payload.get("full_name") or "").strip()
+    household = str(payload.get("household") or "").strip()
+    address = str(payload.get("address") or "").strip()
+    if not resident_name or not household or not address:
+        return jsonify({"error": "resident_name, household, and address are required."}), 400
+
+    change_type = str(payload.get("change_type") or "Household Update").strip()
+    if change_type not in SURVEY_CHANGE_TYPES:
+        change_type = "Household Update"
+
+    now_iso = manila_now().isoformat()
+    record = {
+        "campaign_id": payload.get("campaign_id") or None,
+        "resident_id": payload.get("resident_id") or None,
+        "resident_name": resident_name,
+        "household": household,
+        "address": address,
+        "purok": str(payload.get("purok") or "").strip() or None,
+        "latitude": payload.get("latitude"),
+        "longitude": payload.get("longitude"),
+        "consent_given": True,
+        "consent_timestamp": now_iso,
+        "collector_id": user.get("id"),
+        "collector_name": str(payload.get("collector_name") or user.get("full_name") or user.get("email") or "POPCOM Surveyor"),
+        "collector_email": str(payload.get("collector_email") or user.get("email") or "").strip().lower() or None,
+        "notes": str(payload.get("notes") or "").strip() or None,
+        "submitted_at": now_iso,
+        "review_status": "Pending Review",
+        "change_type": change_type,
+        "submitted_payload": payload.get("submitted_payload") if isinstance(payload.get("submitted_payload"), dict) else payload,
+        "synced_to_residents": False,
+    }
+    try:
+        created = supabase_repository.insert_row("survey_responses", record)
+        record_audit_log(
+            "POPCOM_SURVEY_SUBMITTED",
+            "Field Surveys",
+            f"POPCOM submission received for {resident_name} ({household}, {change_type}) — awaiting Admin review.",
+            severity="info",
+        )
+        return jsonify({"data": created}), 201
+    except Exception as error:
+        app.logger.exception("Could not queue POPCOM survey submission")
         return jsonify({"error": str(error)}), 502
 
 
@@ -4791,6 +5614,7 @@ def submit_field_survey():
         "years_living_in": years_living_in,
         "educational_attainment": str(payload.get("educational_attainment") or "").strip() or None,
         "residence_type": str(payload.get("residence_type") or "").strip() or None,
+        "religion": str(payload.get("religion") or "").strip() or None,
         "is_head": is_head,
         "is_pwd": is_pwd,
         "is_senior": is_senior,

@@ -251,6 +251,72 @@ class SupabaseRepository:
         self._ann_meta: dict[str, dict[str, Any]] = self._load_ann_meta()
         self._official_meta_path = self._local_path("officials_metadata.json")
         self._official_meta: dict[str, dict[str, Any]] = self._load_official_meta()
+        self._survey_meta_path = self._local_path("surveys_metadata.json")
+        self._survey_meta: dict[str, dict[str, Any]] = self._load_survey_meta()
+
+    _SURVEY_OPTIONAL_COLS = (
+        "assignment_scope",
+        "assigned_households",
+        "start_date",
+        "review_status",
+        "change_type",
+        "submitted_payload",
+        "review_notes",
+        "reviewed_by",
+        "reviewed_at",
+        "synced_to_residents",
+        "synced_resident_id",
+    )
+
+    def _load_survey_meta(self) -> dict[str, dict[str, Any]]:
+        if os.path.exists(self._survey_meta_path):
+            try:
+                with open(self._survey_meta_path, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+                if isinstance(saved, dict):
+                    return saved
+            except Exception:
+                pass
+        return {}
+
+    def _save_survey_meta(self) -> None:
+        try:
+            with open(self._survey_meta_path, "w", encoding="utf-8") as f:
+                json.dump(self._survey_meta, f, indent=2)
+        except Exception:
+            pass
+
+    def _update_survey_meta(self, table_name: str, row_id: Any, data: dict[str, Any]) -> None:
+        if row_id is None:
+            return
+        self._survey_meta = self._load_survey_meta()
+        updates = {k: data[k] for k in self._SURVEY_OPTIONAL_COLS if k in data}
+        if not updates:
+            return
+        key = f"{table_name}:{row_id}"
+        current = dict(self._survey_meta.get(key, {}))
+        current.update(updates)
+        self._survey_meta[key] = current
+        self._save_survey_meta()
+
+    def _apply_survey_meta(self, table_name: str, row: dict[str, Any]) -> dict[str, Any]:
+        enriched = dict(row)
+        self._survey_meta = self._load_survey_meta()
+        key = f"{table_name}:{enriched.get('id', '')}"
+        meta = self._survey_meta.get(key, {})
+        for k, v in meta.items():
+            enriched[k] = v
+        if table_name == "survey_campaigns":
+            enriched.setdefault("assignment_scope", "Purok")
+            if not isinstance(enriched.get("assigned_households"), list):
+                enriched["assigned_households"] = []
+        elif table_name == "survey_responses":
+            enriched.setdefault("review_status", "Pending Review")
+            enriched.setdefault("change_type", "Household Update")
+            if not isinstance(enriched.get("submitted_payload"), dict):
+                enriched["submitted_payload"] = {}
+            enriched["synced_to_residents"] = bool(enriched.get("synced_to_residents", False))
+        return enriched
 
     def _load_official_meta(self) -> dict[str, dict[str, Any]]:
         if os.path.exists(self._official_meta_path):
@@ -353,7 +419,7 @@ class SupabaseRepository:
         if row_id is None:
             return
         self._ann_meta = self._load_ann_meta()
-        updates = {k: data[k] for k in ("is_urgent", "is_pinned", "status") if k in data}
+        updates = {k: data[k] for k in ("is_urgent", "is_pinned", "status", "image_url") if k in data}
         if not updates:
             return
         key = str(row_id)
@@ -730,6 +796,7 @@ class SupabaseRepository:
         "family_planning",
         "educational_attainment",
         "residence_type",
+        "religion",
         "is_pwd",
         "is_senior",
         "is_lgbt",
@@ -738,6 +805,14 @@ class SupabaseRepository:
         "is_young_parent",
         "is_4ps",
         "is_voter",
+        "is_deceased",
+        "account_user_id",
+        "account_email",
+        "account_created_at",
+        "must_change_password",
+        "credentials_issued_at",
+        "confirmation_email_sent",
+        "confirmation_email_sent_at",
         "sector",
         "latitude",
         "longitude",
@@ -1477,6 +1552,135 @@ class SupabaseRepository:
                 self._mark_offline(str(err))
         return None
 
+    def provision_resident_account(
+        self,
+        email: str,
+        full_name: str,
+        password: str,
+        resident_id: Any = None,
+        phone: str | None = None,
+        reset_password: bool = False,
+    ) -> dict[str, Any]:
+        """Automatically creates or links a SmartBarangay resident app account in Supabase Auth + profiles.
+        Never stores plain-text passwords; sets must_change_password=True in Auth user_metadata."""
+        clean_email = str(email or "").strip().lower()
+        if not clean_email or "@" not in clean_email:
+            raise ValueError("A valid resident email address is required to create an account.")
+        if len(password) < 8:
+            raise ValueError("Temporary password must contain at least 8 characters.")
+
+        client = self._require_server()
+        user_id: str | None = None
+        created_new = False
+
+        try:
+            created = client.auth.admin.create_user(
+                {
+                    "email": clean_email,
+                    "password": password,
+                    "email_confirm": True,
+                    "user_metadata": {
+                        "full_name": full_name,
+                        "role": "resident",
+                        "resident_db_id": resident_id,
+                        "must_change_password": True,
+                    },
+                }
+            )
+            if created and created.user:
+                user_id = str(created.user.id)
+                created_new = True
+        except Exception as create_err:
+            err_msg = str(create_err).lower()
+            if "already been registered" in err_msg or "already exists" in err_msg:
+                # Look up existing Auth user without creating duplicates
+                try:
+                    by_email = (
+                        client.table("profiles")
+                        .select("id,role,email")
+                        .eq("email", clean_email)
+                        .limit(1)
+                        .execute()
+                    )
+                    if by_email.data:
+                        user_id = str(by_email.data[0]["id"])
+                except Exception:
+                    pass
+                if not user_id:
+                    try:
+                        auth_users = client.auth.admin.list_users(page=1, per_page=1000)
+                    except TypeError:
+                        auth_users = client.auth.admin.list_users()
+                    except Exception:
+                        auth_users = []
+                    for au in auth_users or []:
+                        if str(getattr(au, "email", "") or "").strip().lower() == clean_email:
+                            user_id = str(au.id)
+                            break
+                if user_id and reset_password:
+                    client.auth.admin.update_user_by_id(
+                        user_id,
+                        {
+                            "password": password,
+                            "email_confirm": True,
+                            "user_metadata": {
+                                "full_name": full_name,
+                                "role": "resident",
+                                "resident_db_id": resident_id,
+                                "must_change_password": True,
+                            },
+                        },
+                    )
+            else:
+                raise
+
+        if not user_id:
+            raise RuntimeError("Could not provision or locate the resident account.")
+
+        # Ensure linked profile row exists with role='resident' (do not downgrade existing admin/official)
+        try:
+            existing_prof = (
+                client.table("profiles")
+                .select("id,role")
+                .eq("id", user_id)
+                .limit(1)
+                .execute()
+            )
+            if existing_prof.data:
+                cur_role = str(existing_prof.data[0].get("role") or "").strip().lower()
+                if cur_role in ("", "resident"):
+                    upd = {"full_name": full_name, "email": clean_email, "role": "resident"}
+                    if phone:
+                        upd["phone"] = phone
+                    try:
+                        client.table("profiles").update(upd).eq("id", user_id).execute()
+                    except Exception:
+                        upd.pop("phone", None)
+                        client.table("profiles").update(upd).eq("id", user_id).execute()
+            else:
+                ins = {"id": user_id, "full_name": full_name, "email": clean_email, "role": "resident"}
+                if phone:
+                    ins["phone"] = phone
+                try:
+                    client.table("profiles").insert(ins).execute()
+                except Exception:
+                    ins.pop("phone", None)
+                    try:
+                        client.table("profiles").insert(ins).execute()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+        self._mark_online()
+        return {
+            "user_id": user_id,
+            "email": clean_email,
+            "created_new": created_new,
+            "password_reset": bool(reset_password),
+            "must_change_password": True,
+        }
+
     def update_profile(
         self,
         user_id: str,
@@ -1589,6 +1793,8 @@ class SupabaseRepository:
             return self._apply_concern_meta(row)
         if table_name == "announcements":
             return self._apply_ann_meta(row)
+        if table_name in ("survey_campaigns", "survey_responses"):
+            return self._apply_survey_meta(table_name, row)
         return dict(row)
 
     def _migrate_local_meta_id(self, table_name: str, local_id: Any, remote_id: Any) -> None:
@@ -1729,9 +1935,10 @@ class SupabaseRepository:
             response = client.table(table_name).insert(payload).execute()
         except Exception as insert_err:
             err_text = str(insert_err)
-            optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | {
+            optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | set(self._SURVEY_OPTIONAL_COLS) | {
                 "is_urgent",
                 "is_pinned",
+                "image_url",
             }
             if any(col in err_text for col in optional_cols):
                 attempt_payload = dict(payload)
@@ -1765,6 +1972,8 @@ class SupabaseRepository:
             self._update_concern_meta(created_row.get("id"), payload)
         elif table_name == "announcements":
             self._update_ann_meta(created_row.get("id"), payload)
+        elif table_name in ("survey_campaigns", "survey_responses"):
+            self._update_survey_meta(table_name, created_row.get("id"), payload)
         enriched = self._apply_table_meta(table_name, created_row)
         self.offline_store.upsert_cached_row(table_name, enriched, is_local_only=False)
         return enriched
@@ -1802,8 +2011,10 @@ class SupabaseRepository:
                 self._update_ann_meta(local_id, record)
             elif table_name == "survey_campaigns":
                 record.setdefault("campaign_code", f"SRV-LOC-{local_id % 1000:03d}")
+                self._update_survey_meta(table_name, local_id, record)
             elif table_name == "survey_responses":
                 record.setdefault("response_code", f"RSP-LOC-{local_id % 10000:04d}")
+                self._update_survey_meta(table_name, local_id, record)
             record.setdefault("created_at", datetime.now(timezone.utc).isoformat())
             stored = self.offline_store.enqueue_insert(table_name, record, data)
             return self._apply_table_meta(table_name, stored)
@@ -1818,9 +2029,12 @@ class SupabaseRepository:
             self._update_concern_meta(row_id, payload)
         elif table_name == "announcements":
             self._update_ann_meta(row_id, payload)
-        optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | {
+        elif table_name in ("survey_campaigns", "survey_responses"):
+            self._update_survey_meta(table_name, row_id, payload)
+        optional_cols = set(self._RESIDENT_META_COLS) | set(self._DOC_OPTIONAL_COLS) | set(self._SURVEY_OPTIONAL_COLS) | {
             "is_urgent",
             "is_pinned",
+            "image_url",
             "reviewed_by",
             "reviewed_at",
             "assigned_to",
@@ -2413,9 +2627,14 @@ class SupabaseRepository:
     ) -> dict[str, Any]:
 
         all_residents = self.list_residents()
+        deceased_residents_count = sum(
+            1 for r in all_residents
+            if bool(r.get("is_deceased")) or str(r.get("status") or "").strip().lower() == "deceased"
+        )
         residents = [
             r for r in all_residents
-            if str(r.get("status") or "").strip().lower() != "inactive"
+            if str(r.get("status") or "").strip().lower() not in ("inactive", "deceased")
+            and not bool(r.get("is_deceased"))
         ]
 
         documents = self.list_table(
@@ -2476,6 +2695,9 @@ class SupabaseRepository:
             "four_ps": 0,
             "pregnant": 0,
             "minors": 0,
+            "lgbt": 0,
+            "young_parent": 0,
+            "boarding_house": 0,
         }
 
         households = {
@@ -2488,6 +2710,18 @@ class SupabaseRepository:
                 "UNASSIGNED"
             )
         }
+
+        families_set = set()
+        for resident in residents:
+            hh_val = str(resident.get("household") or "").strip()
+            fam_val = str(resident.get("family_no") or "").strip()
+            if hh_val and hh_val.upper() != "UNASSIGNED":
+                if fam_val:
+                    families_set.add(f"{hh_val}::{fam_val}")
+                else:
+                    families_set.add(f"{hh_val}::DEFAULT")
+            elif fam_val:
+                families_set.add(f"FAM::{fam_val}")
 
         resident_statuses = Counter(
             str(
@@ -2561,6 +2795,7 @@ class SupabaseRepository:
             gender_distribution[g_raw] += 1
 
             sec_low = str(resident.get("sector") or "").lower()
+            res_type_low = str(resident.get("residence_type") or "").lower()
             if bool(resident.get("is_pwd")) or "pwd" in sec_low:
                 sector_stats["pwd"] += 1
             if age >= 60 or bool(resident.get("is_senior")) or "senior" in sec_low:
@@ -2575,6 +2810,12 @@ class SupabaseRepository:
                 sector_stats["pregnant"] += 1
             if 0 < age < 18:
                 sector_stats["minors"] += 1
+            if bool(resident.get("is_lgbt")) or "lgbt" in sec_low:
+                sector_stats["lgbt"] += 1
+            if bool(resident.get("is_young_parent")) or "young parent" in sec_low:
+                sector_stats["young_parent"] += 1
+            if "boarding" in res_type_low or "boarding" in sec_low:
+                sector_stats["boarding_house"] += 1
 
         for document in documents:
             document_types[
@@ -2880,6 +3121,12 @@ class SupabaseRepository:
             ),
 
             "sector_stats": sector_stats,
+
+            "families_in_household": len(families_set),
+
+            "boarding_house": sector_stats["boarding_house"],
+
+            "deceased_residents": deceased_residents_count,
 
             "survey_stats": survey_stats,
 
