@@ -2639,54 +2639,119 @@ def download_report(report_name: str):
             columns = [("metric", "Metric"), ("value", "Value")]
             summary_cards = []
         elif report_name == "surveys":
-            status_filter = str(request.args.get("status", "all")).strip()
-            campaigns = supabase_repository.list_table("survey_campaigns", "created_at") or []
-            if status_filter and status_filter.lower() != "all":
-                campaigns = [c for c in campaigns if str(c.get("status") or "Active").lower() == status_filter.lower()]
+            record_type = str(request.args.get("record_type", "all")).strip().lower()
+            period = str(request.args.get("period", "all")).strip()
             responses = supabase_repository.list_table("survey_responses", "submitted_at") or []
-            resp_by_camp: dict[str, list[dict]] = {}
-            for r in responses:
-                cid = str(r.get("campaign_id") or "")
-                resp_by_camp.setdefault(cid, []).append(r)
+
             rows = []
-            total_target = 0
-            total_done_hh = 0
-            for c in campaigns:
-                cid = str(c.get("id") or "")
-                c_resps = resp_by_camp.get(cid, [])
-                hh_set = {str(r.get("household") or "").strip().upper() for r in c_resps if str(r.get("household") or "").strip()}
-                target_hh = max(1, int(c.get("target_households") or 1))
-                done_hh = len(hh_set)
-                pct = min(100, round((done_hh / target_hh) * 100))
-                total_target += target_hh
-                total_done_hh += done_hh
+            new_cnt = 0
+            updated_cnt = 0
+            for r in responses:
+                ts_raw = r.get("submitted_at") or r.get("created_at") or ""
+                if not _matches_report_period(ts_raw, period):
+                    continue
+                ch_type = str(r.get("change_type") or "Household Update").strip()
+                ch_low = ch_type.lower()
+                is_new_reg = any(k in ch_low for k in ("new", "newborn", "register", "added", "transfer in"))
+                category_label = "Newly Registered" if is_new_reg else "Updated"
+                if record_type == "new" and not is_new_reg:
+                    continue
+                if record_type == "updated" and is_new_reg:
+                    continue
+                if is_new_reg:
+                    new_cnt += 1
+                else:
+                    updated_cnt += 1
+                date_only = str(ts_raw)[:10] if len(str(ts_raw)) >= 10 else "—"
+                rev_st = str(r.get("review_status") or "Pending Review").strip()
+                display_st = "Approved" if rev_st.lower() == "approved" else ("Pending" if "pending" in rev_st.lower() else rev_st)
                 rows.append({
-                    "campaign_code": c.get("campaign_code") or f"SRV-{cid}",
-                    "title": c.get("title") or "Untitled Campaign",
-                    "target_purok": c.get("target_purok") or "All Puroks",
-                    "assigned_collector_name": c.get("assigned_collector_name") or "Unassigned",
-                    "progress": f"{done_hh} / {target_hh} HH ({pct}%)",
-                    "residents_count": len(c_resps),
-                    "deadline": c.get("deadline") or "—",
-                    "status": c.get("status") or "Active",
+                    "resident_name": str(r.get("resident_name") or "—").strip(),
+                    "household": str(r.get("household") or "—").strip(),
+                    "record_category": category_label,
+                    "change_type": ch_type,
+                    "collector_name": str(r.get("collector_name") or "Field Surveyor").strip(),
+                    "date_surveyed": date_only,
+                    "review_status": display_st,
                 })
+
+            period_lbl = "All Time" if period.lower() == "all" else period
+            type_lbl_map = {
+                "all": "All (Updated & Newly Registered)",
+                "updated": "Updated Residents Only",
+                "new": "Newly Registered Only",
+            }
+            type_lbl = type_lbl_map.get(record_type, "All (Updated & Newly Registered)")
             title = "Field Survey Completion Report"
-            subtitle = "House-to-house survey campaigns, collector progress, and completion rates"
-            filters_summary = f"Total Campaigns: {len(campaigns)} · Total Responses: {len(responses)}"
+            subtitle = "Updated and newly registered residents from field surveys"
+            filters_summary = f"Period: {period_lbl} · Type: {type_lbl}"
             columns = [
-                ("title", "Campaign Title"),
-                ("target_purok", "Target Purok"),
-                ("assigned_collector_name", "Assigned Collector"),
-                ("progress", "Household Progress"),
-                ("residents_count", "Residents Profiled"),
-                ("deadline", "Deadline"),
-                ("status", "Status"),
+                ("resident_name", "Full Name"),
+                ("household", "Household Number"),
+                ("record_category", "Category"),
+                ("change_type", "Update Type"),
+                ("collector_name", "Surveyed By"),
+                ("date_surveyed", "Date Surveyed"),
+                ("review_status", "Status"),
             ]
-            overall_pct = min(100, round((total_done_hh / total_target) * 100)) if total_target else 0
             summary_cards = [
-                {"label": "Campaigns", "value": len(campaigns)},
-                {"label": "Total Responses", "value": len(responses)},
-                {"label": "Completion Rate", "value": f"{overall_pct}%"},
+                {"label": "Total Surveyed", "value": len(rows)},
+                {"label": "Newly Registered", "value": new_cnt},
+                {"label": "Updated Residents", "value": updated_cnt},
+            ]
+        elif report_name == "archived_deceased":
+            archive_type = str(request.args.get("archive_type", "all")).strip().lower()
+            purok = str(request.args.get("purok", "all")).strip()
+            all_res = supabase_repository.list_residents()
+            rows = []
+            deceased_cnt = 0
+            archived_cnt = 0
+            for r in all_res:
+                is_dec = bool(r.get("is_deceased")) or str(r.get("status") or "").strip().lower() == "deceased"
+                is_arch = str(r.get("status") or "").strip().lower() == "inactive"
+                if not is_dec and not is_arch:
+                    continue
+                if purok and purok.lower() != "all":
+                    if purok.lower() not in str(r.get("address") or "").lower():
+                        continue
+                if archive_type == "deceased" and not is_dec:
+                    continue
+                if archive_type == "archived" and (is_dec or not is_arch):
+                    continue
+                if is_dec:
+                    deceased_cnt += 1
+                    rec_status = "Deceased"
+                else:
+                    archived_cnt += 1
+                    rec_status = "Archived / Inactive"
+                rows.append({
+                    "full_name": str(r.get("full_name") or "—").strip(),
+                    "gender": str(r.get("gender") or "—").strip(),
+                    "marital_status": str(r.get("marital_status") or "—").strip(),
+                    "household": str(r.get("household") or "—").strip(),
+                    "record_status": rec_status,
+                })
+            purok_lbl = "All Puroks" if purok.lower() == "all" else purok
+            arch_lbl_map = {
+                "all": "All (Deceased & Archived)",
+                "deceased": "Deceased Only",
+                "archived": "Archived / Inactive Only",
+            }
+            arch_lbl = arch_lbl_map.get(archive_type, "All (Deceased & Archived)")
+            title = "Deceased & Archived Residents Report"
+            subtitle = "Deceased and archived / inactive resident records"
+            filters_summary = f"Category: {arch_lbl} · Purok: {purok_lbl}"
+            columns = [
+                ("full_name", "Full Name"),
+                ("gender", "Sex"),
+                ("marital_status", "Civil Status"),
+                ("household", "Household Number"),
+                ("record_status", "Status"),
+            ]
+            summary_cards = [
+                {"label": "Total Records", "value": len(rows)},
+                {"label": "Deceased", "value": deceased_cnt},
+                {"label": "Archived / Inactive", "value": archived_cnt},
             ]
         elif report_name == "households":
             purok_filter = str(request.args.get("purok", "all")).strip()

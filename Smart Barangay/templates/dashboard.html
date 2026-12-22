@@ -36,6 +36,7 @@
             <nav class="main-nav" aria-label="Main navigation">
                 <a class="nav-item active" href="#" data-section="Dashboard" title="Dashboard"><i data-lucide="home"></i><span>Dashboard</span></a>
                 <a class="nav-item" href="#" data-section="Residents" title="Residents"><i data-lucide="users"></i><span>Residents</span></a>
+                <a class="nav-item" href="#" data-section="Field Surveys" title="Field Surveys"><i data-lucide="clipboard-list"></i><span>Field Surveys</span></a>
                 <a class="nav-item" href="#" data-section="Manage Officials" title="Officials"><i data-lucide="user-round-cog"></i><span>Officials</span></a>
                 <a class="nav-item" href="#" data-section="Documents" title="Documents"><i data-lucide="file-text"></i><span>Documents</span></a>
                 <a class="nav-item" href="#" data-section="Concerns" title="Concerns"><i data-lucide="megaphone"></i><span>Concerns</span><b class="nav-count" id="sidebar-concerns-count" hidden>0</b></a>
@@ -157,7 +158,7 @@
                                 <span class="dash-hub-icon"><i data-lucide="building-2"></i></span>
                             </div>
                             <strong class="dash-hub-value" id="dashboard-boarding-house">0</strong>
-                            <div class="dash-hub-foot"><span>Boarders &amp; lodging</span><i data-lucide="arrow-right"></i></div>
+                            <div class="dash-hub-foot"><span>Boarders</span><i data-lucide="arrow-right"></i></div>
                         </button>
 
                         <button type="button" class="dash-hub-card tone-purple" data-dash-nav="residents" data-dash-sector="pwd">
@@ -348,6 +349,103 @@
                             </div>
                         </div>
                         <div id="family-cards-wrap" class="family-cards-container" hidden></div>
+                    </section>
+                </div>
+
+                <div class="app-view" id="field-surveys-view" hidden>
+                    <section class="page-heading" style="flex-wrap: wrap; gap: 12px;">
+                        <div>
+                            <h1>Field Survey Dashboard</h1>
+                            <p id="fs-period-subtitle">Monthly field survey summary and updated residents from the Field Survey app</p>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <div style="display:inline-flex;align-items:center;gap:6px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;height:40px;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
+                                <i data-lucide="calendar" style="width:15px;height:15px;color:#1D4ED8;flex-shrink:0;"></i>
+                                <select id="fs-month-filter" aria-label="Filter by month" style="border:none;outline:none;background:transparent;font-size:13px;font-weight:700;color:#0F172A;cursor:pointer;">
+                                    <option value="all">All Months</option>
+                                    <option value="01">January</option>
+                                    <option value="02">February</option>
+                                    <option value="03">March</option>
+                                    <option value="04">April</option>
+                                    <option value="05">May</option>
+                                    <option value="06">June</option>
+                                    <option value="07">July</option>
+                                    <option value="08">August</option>
+                                    <option value="09">September</option>
+                                    <option value="10">October</option>
+                                    <option value="11">November</option>
+                                    <option value="12">December</option>
+                                </select>
+                            </div>
+                            <div style="display:inline-flex;align-items:center;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;height:40px;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
+                                <select id="fs-year-filter" aria-label="Filter by year" style="border:none;outline:none;background:transparent;font-size:13px;font-weight:700;color:#0F172A;cursor:pointer;">
+                                    <option value="all">All Years</option>
+                                </select>
+                            </div>
+                            <button type="button" class="outline-button" id="fs-refresh-btn" style="height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;">
+                                <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i>
+                                <span>Refresh</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="metric-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 18px;">
+                        <article class="metric-card" style="border-left: 4px solid #1D4ED8;">
+                            <div class="metric-label" id="fs-card-surveyed-label">SURVEYED THIS MONTH</div>
+                            <strong id="fs-stat-surveyed">0</strong>
+                            <small id="fs-stat-surveyed-sub" style="display:block;margin-top:4px;font-size:12px;color:#64748B;">Total field survey submissions</small>
+                        </article>
+                        <article class="metric-card" style="border-left: 4px solid #059669;">
+                            <div class="metric-label">UPDATED RESIDENTS</div>
+                            <strong id="fs-stat-updated" style="color:#059669;">0</strong>
+                            <small style="display:block;margin-top:4px;font-size:12px;color:#64748B;">Synced &amp; approved updates</small>
+                        </article>
+                        <article class="metric-card" style="border-left: 4px solid #0EA5E9;">
+                            <div class="metric-label">HOUSEHOLDS COVERED</div>
+                            <strong id="fs-stat-households" style="color:#0369A1;">0</strong>
+                            <small style="display:block;margin-top:4px;font-size:12px;color:#64748B;">Unique households surveyed</small>
+                        </article>
+                        <article class="metric-card" style="border-left: 4px solid #D97706;">
+                            <div class="metric-label">PENDING REVIEW</div>
+                            <strong id="fs-stat-pending" style="color:#B45309;">0</strong>
+                            <small style="display:block;margin-top:4px;font-size:12px;color:#64748B;">Awaiting admin verification</small>
+                        </article>
+                    </section>
+
+                    <section class="data-panel" style="padding: 18px 20px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                            <div>
+                                <h2 style="margin:0;font-size:16px;font-weight:800;color:#0B2545;">Updated Residents from Field Survey App</h2>
+                                <p id="fs-list-summary" style="margin:3px 0 0;font-size:12.5px;color:#64748B;">Showing synced resident records for the selected month</p>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <input id="fs-search-input" type="search" placeholder="Search resident, household, purok, surveyor..." style="height:36px;min-width:240px;border:1px solid #CBD5E1;border-radius:9px;padding:0 12px;font-size:13px;">
+                                <select id="fs-status-filter" style="height:36px;border:1px solid #CBD5E1;border-radius:9px;padding:0 10px;font-size:12.5px;font-weight:600;color:#334155;background:#FFF;">
+                                    <option value="all">All Statuses</option>
+                                    <option value="approved">Approved</option>
+                                    <option value="pending">Pending</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="overflow-x:auto;border:1px solid #E2E8F0;border-radius:12px;">
+                            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                                <thead>
+                                    <tr style="background:#F8FAFC;border-bottom:1px solid #E2E8F0;text-align:left;color:#475569;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">
+                                        <th style="padding:11px 14px;">Resident</th>
+                                        <th style="padding:11px 14px;">Household &amp; Purok</th>
+                                        <th style="padding:11px 14px;">Update Type</th>
+                                        <th style="padding:11px 14px;">Surveyed By</th>
+                                        <th style="padding:11px 14px;">Date Surveyed</th>
+                                        <th style="padding:11px 14px;">Status</th>
+                                        <th style="padding:11px 14px;text-align:right;">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fs-updated-residents-tbody">
+                                    <tr><td colspan="7" style="padding:24px;text-align:center;color:#64748B;">Loading field survey records...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </section>
                 </div>
 
@@ -542,7 +640,7 @@
                                 <span class="rpt-card-icon"><i data-lucide="map-pin"></i></span>
                                 <div class="rpt-card-text">
                                     <h3>Field Survey Completion Report</h3>
-                                    <p>House-to-house campaigns, progress &amp; collector rates</p>
+                                    <p>Updated and newly registered residents from field surveys</p>
                                 </div>
                             </div>
                             <button class="rpt-gen-btn" type="button" data-open-report="surveys">Generate</button>
@@ -557,20 +655,30 @@
                             </div>
                             <button class="rpt-gen-btn" type="button" data-open-report="performance">Generate</button>
                         </article>
+                        <article class="rpt-card">
+                            <div class="rpt-card-head">
+                                <span class="rpt-card-icon"><i data-lucide="archive"></i></span>
+                                <div class="rpt-card-text">
+                                    <h3>Deceased &amp; Archived Residents</h3>
+                                    <p>Deceased and archived / inactive resident records</p>
+                                </div>
+                            </div>
+                            <button class="rpt-gen-btn" type="button" data-open-report="archived_deceased">Generate</button>
+                        </article>
                     </div>
 
-                    <!-- Filter & Preview Modal for Household, Field Survey, and Performance Reports -->
-                    <div class="fs-modal-overlay" id="rpt-modal-extra" hidden>
-                        <div class="fs-modal-box" style="max-width: 480px;">
-                            <div class="fs-modal-head">
+                    <!-- Styled Filter & Preview Modal for Household, Field Survey, Performance, and Deceased/Archived Reports -->
+                    <div class="modal" id="rpt-modal-extra" hidden>
+                        <div class="modal-card rpt-modal-card">
+                            <div class="rpt-modal-head">
                                 <h2 id="rpt-extra-title">Generate Report</h2>
-                                <button type="button" class="icon-button" id="rpt-extra-close" aria-label="Close"><i data-lucide="x"></i></button>
+                                <button type="button" class="modal-close" id="rpt-extra-close" aria-label="Close dialog"><i data-lucide="x"></i></button>
                             </div>
-                            <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;">
-                                <p id="rpt-extra-sub" style="margin: 0; font-size: 13px; color: #475569;"></p>
+                            <div class="rpt-modal-body">
+                                <p id="rpt-extra-sub" style="margin: 0 0 4px; font-size: 13px; color: #64748B;"></p>
 
-                                <div class="fs-field" id="rpt-extra-purok-wrap" hidden>
-                                    <label for="rpt-extra-purok">Filter by Purok / Area</label>
+                                <div class="rpt-field" id="rpt-extra-purok-wrap" hidden>
+                                    <label for="rpt-extra-purok">Purok / Area</label>
                                     <select id="rpt-extra-purok">
                                         <option value="all">All Puroks</option>
                                         <option value="Purok 1">Purok 1</option>
@@ -583,40 +691,49 @@
                                     </select>
                                 </div>
 
-                                <div class="fs-field" id="rpt-extra-status-wrap" hidden>
-                                    <label for="rpt-extra-status">Filter by Campaign Status</label>
-                                    <select id="rpt-extra-status">
-                                        <option value="all">All Campaigns</option>
-                                        <option value="Active">Active Only</option>
-                                        <option value="Completed">Completed Only</option>
-                                        <option value="Paused">Paused Only</option>
+                                <div class="rpt-field" id="rpt-extra-survey-type-wrap" hidden>
+                                    <label for="rpt-extra-survey-type">Resident Record Type</label>
+                                    <select id="rpt-extra-survey-type">
+                                        <option value="all">All (Updated &amp; Newly Registered)</option>
+                                        <option value="updated">Updated Residents Only</option>
+                                        <option value="new">Newly Registered Only</option>
                                     </select>
                                 </div>
 
-                                <div class="fs-field" id="rpt-extra-period-wrap" hidden>
-                                    <label for="rpt-extra-period">Reporting Period</label>
+                                <div class="rpt-field" id="rpt-extra-archive-type-wrap" hidden>
+                                    <label for="rpt-extra-archive-type">Archive Category</label>
+                                    <select id="rpt-extra-archive-type">
+                                        <option value="all">All (Deceased &amp; Archived)</option>
+                                        <option value="deceased">Deceased Only</option>
+                                        <option value="archived">Archived / Inactive Only</option>
+                                    </select>
+                                </div>
+
+                                <div class="rpt-field" id="rpt-extra-period-wrap" hidden>
+                                    <label for="rpt-extra-period">Period</label>
                                     <select id="rpt-extra-period">
-                                        <option value="all">All Time (Cumulative)</option>
-                                        <option value="2026">Annual — 2026</option>
-                                        <option value="2026-11">Monthly — November 2026</option>
-                                        <option value="2026-10">Monthly — October 2026</option>
-                                        <option value="Q4-2026">Quarterly — Q4 2026</option>
-                                        <option value="Q3-2026">Quarterly — Q3 2026</option>
+                                        <option value="all">All Time</option>
+                                        <option value="2026-12">December 2026</option>
+                                        <option value="2026-11">November 2026</option>
+                                        <option value="2026-10">October 2026</option>
+                                        <option value="2026-09">September 2026</option>
+                                        <option value="Q4-2026">Q4 2026</option>
+                                        <option value="Q3-2026">Q3 2026</option>
+                                        <option value="2026">Year 2026</option>
                                     </select>
                                 </div>
 
-                                <div class="fs-field">
-                                    <label>Export Format</label>
-                                    <div style="display: flex; gap: 12px;">
-                                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;"><input type="radio" name="rpt-extra-format" value="pdf" checked> PDF Document</label>
-                                        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;"><input type="radio" name="rpt-extra-format" value="xlsx"> Excel (.xlsx)</label>
+                                <div class="rpt-field">
+                                    <label>Format</label>
+                                    <div class="rpt-radio-row">
+                                        <label class="rpt-radio"><input type="radio" name="rpt-extra-format" value="pdf" checked><span class="rpt-radio-dot"></span><span>PDF</span></label>
+                                        <label class="rpt-radio"><input type="radio" name="rpt-extra-format" value="excel"><span class="rpt-radio-dot"></span><span>Excel</span></label>
                                     </div>
                                 </div>
-
-                                <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
-                                    <button type="button" class="outline-button" id="rpt-extra-preview-btn">Preview Report</button>
-                                    <button type="button" class="primary-button" id="rpt-extra-download-btn">Download Report</button>
-                                </div>
+                            </div>
+                            <div class="rpt-modal-foot">
+                                <button type="button" class="outline-button" id="rpt-extra-preview-btn">Preview Report</button>
+                                <button type="button" class="primary-button" id="rpt-extra-download-btn">Download Report</button>
                             </div>
                         </div>
                     </div>
@@ -6411,8 +6528,9 @@
         let activeExtraReport = 'households';
         const extraReportMeta = {
             households: { title: 'Household Profiling Report', sub: 'Select Purok filter and export format before generating.' },
-            surveys: { title: 'Field Survey Completion Report', sub: 'Filter survey campaigns by status before generating.' },
-            performance: { title: 'Monthly & Annual Performance Report', sub: 'Choose reporting period and format before generating.' }
+            surveys: { title: 'Field Survey Completion Report', sub: 'Report updated and newly registered residents from field surveys.' },
+            performance: { title: 'Monthly & Annual Performance Report', sub: 'Choose reporting period and format before generating.' },
+            archived_deceased: { title: 'Deceased & Archived Residents Report', sub: 'Filter deceased and archived / inactive resident records before generating.' }
         };
 
         document.querySelectorAll('[data-open-report]').forEach((btn) => {
@@ -6432,11 +6550,13 @@
                     if (tEl) tEl.textContent = meta.title;
                     if (sEl) sEl.textContent = meta.sub;
                     const pWrap = document.querySelector('#rpt-extra-purok-wrap');
-                    const stWrap = document.querySelector('#rpt-extra-status-wrap');
+                    const surveyTypeWrap = document.querySelector('#rpt-extra-survey-type-wrap');
+                    const archiveTypeWrap = document.querySelector('#rpt-extra-archive-type-wrap');
                     const perWrap = document.querySelector('#rpt-extra-period-wrap');
-                    if (pWrap) pWrap.hidden = key !== 'households';
-                    if (stWrap) stWrap.hidden = key !== 'surveys';
-                    if (perWrap) perWrap.hidden = key !== 'performance';
+                    if (pWrap) pWrap.hidden = !(key === 'households' || key === 'archived_deceased');
+                    if (surveyTypeWrap) surveyTypeWrap.hidden = key !== 'surveys';
+                    if (archiveTypeWrap) archiveTypeWrap.hidden = key !== 'archived_deceased';
+                    if (perWrap) perWrap.hidden = !(key === 'performance' || key === 'surveys');
                     rptExtraModal.hidden = false;
                     lucide.createIcons();
                 }
@@ -6452,9 +6572,13 @@
             if (activeExtraReport === 'households') {
                 params.set('purok', document.querySelector('#rpt-extra-purok')?.value || 'all');
             } else if (activeExtraReport === 'surveys') {
-                params.set('status', document.querySelector('#rpt-extra-status')?.value || 'all');
+                params.set('record_type', document.querySelector('#rpt-extra-survey-type')?.value || 'all');
+                params.set('period', document.querySelector('#rpt-extra-period')?.value || 'all');
             } else if (activeExtraReport === 'performance') {
                 params.set('period', document.querySelector('#rpt-extra-period')?.value || 'all');
+            } else if (activeExtraReport === 'archived_deceased') {
+                params.set('archive_type', document.querySelector('#rpt-extra-archive-type')?.value || 'all');
+                params.set('purok', document.querySelector('#rpt-extra-purok')?.value || 'all');
             }
             const format = document.querySelector('input[name="rpt-extra-format"]:checked')?.value || 'pdf';
             return { params, format };
@@ -6474,11 +6598,45 @@
             }
         });
 
-        document.querySelector('#rpt-extra-preview-btn')?.addEventListener('click', () => {
+        document.querySelector('#rpt-extra-preview-btn')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
             const { params } = getExtraReportParams();
-            params.set('format', 'pdf');
-            params.set('preview', '1');
-            window.open(`/api/reports/${encodeURIComponent(activeExtraReport)}?${params.toString()}`, '_blank', 'noopener');
+            const jsonParams = new URLSearchParams(params);
+            jsonParams.set('format', 'json');
+            btn.disabled = true;
+            const prevText = btn.textContent;
+            btn.textContent = 'Loading...';
+            try {
+                const resp = await fetch(`/api/reports/${encodeURIComponent(activeExtraReport)}?${jsonParams.toString()}`);
+                const res = await resp.json();
+                if (!resp.ok) throw new Error(res.error || 'Could not load report preview');
+                const data = res.data || {};
+                lastPreviewReport = { name: activeExtraReport, params: new URLSearchParams(params) };
+                document.querySelector('#rpt-preview-title').textContent = data.title || 'Report Preview';
+                document.querySelector('#rpt-preview-meta').textContent = `${data.filters_summary || ''} · Generated ${data.generated_at || ''}`;
+                const kpisEl = document.querySelector('#rpt-preview-kpis');
+                if (kpisEl) {
+                    kpisEl.innerHTML = (data.summary_cards || []).map((c) => `
+                        <div class="rpt-kpi-card"><span>${escapeHtml(c.label)}</span><strong>${escapeHtml(c.value)}</strong></div>
+                    `).join('');
+                }
+                const wrapEl = document.querySelector('#rpt-preview-table-wrap');
+                if (wrapEl) {
+                    const cols = data.columns || [];
+                    const rows = data.rows || [];
+                    wrapEl.innerHTML = rows.length
+                        ? `<table class="rpt-preview-table"><thead><tr>${cols.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td>${escapeHtml(r[c.key] ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+                        : '<div class="empty-state" style="padding: 28px;">No records match the selected filters.</div>';
+                }
+                closeRptExtra();
+                if (rptPreviewModal) rptPreviewModal.hidden = false;
+                lucide.createIcons();
+            } catch (err) {
+                showToast(err.message || 'Could not preview report');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = prevText;
+            }
         });
 
         document.querySelectorAll('.rpt-modal-close').forEach((btn) => {
@@ -9534,7 +9692,7 @@
         };
         syncTopbarForSection('Dashboard');
 
-        const navigationViews = { Dashboard: 'dashboard-view', 'Manage Officials': 'manage-officials-view', Residents: 'residents-view', Documents: 'documents-view', Concerns: 'concerns-view', Announcements: 'announcements-view', 'Weather & Alerts': 'weather-alerts-view', Reports: 'reports-view', Settings: 'settings-view', Profile: 'profile-view' };
+        const navigationViews = { Dashboard: 'dashboard-view', 'Manage Officials': 'manage-officials-view', Residents: 'residents-view', 'Field Surveys': 'field-surveys-view', Documents: 'documents-view', Concerns: 'concerns-view', Announcements: 'announcements-view', 'Weather & Alerts': 'weather-alerts-view', Reports: 'reports-view', Settings: 'settings-view', Profile: 'profile-view' };
         document.querySelectorAll('.nav-item[data-section]').forEach((item) => item.addEventListener('click', (event) => {
             event.preventDefault();
             const section = item.dataset.section;
@@ -9550,6 +9708,7 @@
             document.body.classList.toggle('is-dashboard-hub', section === 'Dashboard');
             if (section === 'Dashboard') { loadDashboard(); }
             if (section === 'Residents') loadResidents();
+            if (section === 'Field Surveys' && typeof window.loadFieldSurveyDashboard === 'function') window.loadFieldSurveyDashboard();
             if (section === 'Manage Officials') loadOfficials();
             if (section === 'Profile') { renderAdminProfileView(); lucide.createIcons(); }
             if (section === 'Settings') openSettingsPanel('home');
@@ -12363,6 +12522,222 @@
                     activeEl.click();
                 }
             });
+        })();
+    </script>
+    <script>
+        (() => {
+            const monthSelect = document.querySelector('#fs-month-filter');
+            const yearSelect = document.querySelector('#fs-year-filter');
+            const searchInput = document.querySelector('#fs-search-input');
+            const statusSelect = document.querySelector('#fs-status-filter');
+            const refreshBtn = document.querySelector('#fs-refresh-btn');
+            const tbody = document.querySelector('#fs-updated-residents-tbody');
+            const monthNames = {
+                '01': 'January', '02': 'February', '03': 'March', '04': 'April',
+                '05': 'May', '06': 'June', '07': 'July', '08': 'August',
+                '09': 'September', '10': 'October', '11': 'November', '12': 'December'
+            };
+
+            let allSurveyRecords = [];
+            let canManageSurveys = false;
+            let initializedDefaultMonth = false;
+
+            const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+            const extractDateParts = (rawTs) => {
+                const s = String(rawTs || '').trim();
+                const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                if (m) return { year: m[1], month: m[2], day: m[3], iso: `${m[1]}-${m[2]}-${m[3]}` };
+                const d = new Date(s);
+                if (!Number.isNaN(d.getTime())) {
+                    const y = String(d.getFullYear());
+                    const mo = String(d.getMonth() + 1).padStart(2, '0');
+                    const da = String(d.getDate()).padStart(2, '0');
+                    return { year: y, month: mo, day: da, iso: `${y}-${mo}-${da}` };
+                }
+                return { year: '', month: '', day: '', iso: '' };
+            };
+
+            const formatDateLabel = (rawTs) => {
+                const parts = extractDateParts(rawTs);
+                if (!parts.iso) return '—';
+                const mName = monthNames[parts.month] || parts.month;
+                return `${mName.slice(0, 3)} ${Number(parts.day)}, ${parts.year}`;
+            };
+
+            const normalizeStatusKey = (st) => {
+                const low = String(st || 'Pending Review').trim().toLowerCase();
+                if (low === 'approved' || low === 'updated' || low === 'verified') return 'approved';
+                if (low === 'rejected') return 'rejected';
+                if (low.includes('revision')) return 'revision';
+                return 'pending';
+            };
+
+            const populateYearOptions = (records) => {
+                if (!yearSelect) return;
+                const currentYear = String(new Date().getFullYear());
+                const years = new Set([currentYear]);
+                records.forEach((rec) => {
+                    const p = extractDateParts(rec.submitted_at || rec.created_at || rec.reviewed_at);
+                    if (p.year) years.add(p.year);
+                });
+                const prevVal = yearSelect.value || currentYear;
+                const sorted = Array.from(years).sort((a, b) => Number(b) - Number(a));
+                yearSelect.innerHTML = `<option value="all">All Years</option>` + sorted.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+                if (prevVal === 'all' || sorted.includes(prevVal)) {
+                    yearSelect.value = prevVal;
+                } else {
+                    yearSelect.value = currentYear;
+                }
+            };
+
+            const renderFieldSurveyDashboard = () => {
+                if (!tbody) return;
+                const selMonth = monthSelect?.value || 'all';
+                const selYear = yearSelect?.value || 'all';
+                const q = (searchInput?.value || '').trim().toLowerCase();
+                const selStatus = statusSelect?.value || 'all';
+
+                const monthFiltered = allSurveyRecords.filter((rec) => {
+                    const p = extractDateParts(rec.submitted_at || rec.created_at || rec.reviewed_at);
+                    if (selYear !== 'all' && p.year !== selYear) return false;
+                    if (selMonth !== 'all' && p.month !== selMonth) return false;
+                    return true;
+                });
+
+                const updatedCount = monthFiltered.filter((r) => normalizeStatusKey(r.review_status) === 'approved').length;
+                const pendingCount = monthFiltered.filter((r) => normalizeStatusKey(r.review_status) === 'pending').length;
+                const uniqueHouseholds = new Set(
+                    monthFiltered.map((r) => String(r.household || '').trim().toUpperCase()).filter(Boolean)
+                ).size;
+
+                const periodText = selMonth === 'all'
+                    ? (selYear === 'all' ? 'All Time' : `Year ${selYear}`)
+                    : `${monthNames[selMonth] || selMonth}${selYear !== 'all' ? ` ${selYear}` : ''}`;
+
+                const setTxt = (id, val) => { const el = document.querySelector(id); if (el) el.textContent = String(val); };
+                setTxt('#fs-card-surveyed-label', selMonth === 'all' ? 'TOTAL SURVEYED' : `SURVEYED (${(monthNames[selMonth] || '').toUpperCase()})`);
+                setTxt('#fs-stat-surveyed', monthFiltered.length);
+                setTxt('#fs-stat-surveyed-sub', `Field survey submissions · ${periodText}`);
+                setTxt('#fs-stat-updated', updatedCount);
+                setTxt('#fs-stat-households', uniqueHouseholds);
+                setTxt('#fs-stat-pending', pendingCount);
+                setTxt('#fs-period-subtitle', `Showing field survey stats and updated residents for ${periodText}`);
+
+                const visibleRows = monthFiltered.filter((rec) => {
+                    const stKey = normalizeStatusKey(rec.review_status);
+                    if (selStatus !== 'all' && stKey !== selStatus) return false;
+                    if (q) {
+                        const hay = [
+                            rec.resident_name,
+                            rec.household,
+                            rec.purok,
+                            rec.change_type,
+                            rec.collector_name,
+                            rec.campaign_title,
+                            rec.review_status
+                        ].join(' ').toLowerCase();
+                        if (!hay.includes(q)) return false;
+                    }
+                    return true;
+                });
+
+                setTxt('#fs-list-summary', `Showing ${visibleRows.length} resident update${visibleRows.length === 1 ? '' : 's'} for ${periodText}`);
+
+                if (!visibleRows.length) {
+                    tbody.innerHTML = `<tr><td colspan="7" style="padding:26px;text-align:center;color:#64748B;">No field survey updates found for <strong>${esc(periodText)}</strong>. Try switching to another month or <strong>All Months</strong>.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = visibleRows.map((rec) => {
+                    const stKey = normalizeStatusKey(rec.review_status);
+                    const badgeHtml = stKey === 'approved'
+                        ? '<span class="status verified" style="font-size:11px;">Updated</span>'
+                        : stKey === 'rejected'
+                            ? '<span class="status inactive" style="font-size:11px;background:#FEF2F2;color:#DC2626;border-color:#FECACA;">Rejected</span>'
+                            : stKey === 'revision'
+                                ? '<span class="status" style="font-size:11px;background:#FFF7ED;color:#C2410C;border:1px solid #FDBA74;">Needs Revision</span>'
+                                : '<span class="status" style="font-size:11px;background:#FFFBEB;color:#B45309;border:1px solid #FDE68A;">Pending Review</span>';
+
+                    const hhText = rec.household ? `HH ${rec.household}` : '—';
+                    const purokText = rec.purok || '';
+                    const actionHtml = (canManageSurveys && stKey === 'pending' && rec.id)
+                        ? `<button type="button" class="outline-button fs-approve-btn" data-id="${esc(rec.id)}" style="height:28px;padding:0 10px;font-size:11.5px;color:#059669;border-color:#A7F3D0;background:#ECFDF5;">Approve &amp; Sync</button>`
+                        : '<span style="font-size:11.5px;color:#94A3B8;">Synced</span>';
+
+                    return `
+                        <tr style="border-bottom:1px solid #F1F5F9;">
+                            <td style="padding:11px 14px;">
+                                <strong style="color:#0F172A;display:block;">${esc(rec.resident_name || 'Resident')}</strong>
+                                ${rec.campaign_title ? `<small style="color:#64748B;font-size:11.5px;">${esc(rec.campaign_title)}</small>` : ''}
+                            </td>
+                            <td style="padding:11px 14px;color:#334155;">
+                                <strong>${esc(hhText)}</strong>
+                                ${purokText ? `<div style="font-size:11.5px;color:#64748B;">${esc(purokText)}</div>` : ''}
+                            </td>
+                            <td style="padding:11px 14px;">
+                                <span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#EFF6FF;color:#1D4ED8;">${esc(rec.change_type || 'Household Update')}</span>
+                            </td>
+                            <td style="padding:11px 14px;color:#334155;">${esc(rec.collector_name || 'Field Surveyor')}</td>
+                            <td style="padding:11px 14px;color:#475569;white-space:nowrap;">${esc(formatDateLabel(rec.submitted_at || rec.created_at))}</td>
+                            <td style="padding:11px 14px;">${badgeHtml}</td>
+                            <td style="padding:11px 14px;text-align:right;white-space:nowrap;">${actionHtml}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                tbody.querySelectorAll('.fs-approve-btn').forEach((btn) => {
+                    btn.addEventListener('click', async () => {
+                        const rid = btn.dataset.id;
+                        btn.disabled = true;
+                        try {
+                            const r = await fetch(`/api/surveys/responses/${encodeURIComponent(rid)}/review`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ decision: 'Approved', review_notes: 'Approved from Field Survey Dashboard.' })
+                            });
+                            const res = await r.json().catch(() => ({}));
+                            if (!r.ok) {
+                                if (typeof showToast === 'function') showToast(res.error || 'Could not approve submission.');
+                                return;
+                            }
+                            if (typeof showToast === 'function') showToast('Survey submission approved and synced to Residents.');
+                            window.loadFieldSurveyDashboard();
+                        } finally {
+                            btn.disabled = false;
+                        }
+                    });
+                });
+            };
+
+            window.loadFieldSurveyDashboard = async () => {
+                if (!tbody) return;
+                if (!initializedDefaultMonth) {
+                    initializedDefaultMonth = true;
+                    const now = new Date();
+                    if (monthSelect) monthSelect.value = String(now.getMonth() + 1).padStart(2, '0');
+                }
+                tbody.innerHTML = '<tr><td colspan="7" style="padding:24px;text-align:center;color:#64748B;">Loading field survey records...</td></tr>';
+                try {
+                    const resp = await fetch('/api/surveys/overview');
+                    const json = await resp.json().catch(() => ({}));
+                    if (!resp.ok) throw new Error(json.error || 'Could not load field surveys');
+                    const data = json.data || {};
+                    canManageSurveys = Boolean(data.can_manage);
+                    allSurveyRecords = Array.isArray(data.responses) ? data.responses : [];
+                    populateYearOptions(allSurveyRecords);
+                    renderFieldSurveyDashboard();
+                    if (window.lucide) lucide.createIcons();
+                } catch (err) {
+                    tbody.innerHTML = `<tr><td colspan="7" style="padding:24px;text-align:center;color:#DC2626;">${esc(err.message || 'Could not load field survey data.')}</td></tr>`;
+                }
+            };
+
+            monthSelect?.addEventListener('change', renderFieldSurveyDashboard);
+            yearSelect?.addEventListener('change', renderFieldSurveyDashboard);
+            searchInput?.addEventListener('input', renderFieldSurveyDashboard);
+            statusSelect?.addEventListener('change', renderFieldSurveyDashboard);
+            refreshBtn?.addEventListener('click', () => window.loadFieldSurveyDashboard());
         })();
     </script>
 </body> 
