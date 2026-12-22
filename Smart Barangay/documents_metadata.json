@@ -409,5 +409,46 @@
         "details": "Direct over-the-counter issuance for Carlos Miguel M. Coste (Certificate of Indigency) \u00b7 FREE (\u20b10.00) \u00b7 Ref: WALKIN-SB-2026-0074."
       }
     ]
+  },
+  "112": {
+    "status": "Approved",
+    "amount_due": 0.0,
+    "amount_paid": 0.0,
+    "resident_email": "",
+    "payment_status": "Verified",
+    "payment_method": "Walk-In (FREE)",
+    "receipt_amount": 0.0,
+    "receipt_date": "2026-12-21",
+    "verification_status": "Verified",
+    "checklist_summary": "Walk-In Over-the-Counter Verified",
+    "verified_by": "Hon. Nenito S. Anonat",
+    "verified_at": "2026-12-21T23:45:56.511711+08:00",
+    "issued_at": "2026-12-21",
+    "expires_at": "2027-06-21",
+    "validity_months": 6,
+    "validity_label": "6 months",
+    "action_performed": "Walk-In Issued & Paid Over-the-Counter",
+    "manual_checks": [
+      "registration",
+      "address_match",
+      "completeness",
+      "supporting_docs"
+    ],
+    "is_walk_in": true,
+    "request_source": "Walk-In",
+    "applicant_gender": "Male",
+    "applicant_age": 18,
+    "or_number": null,
+    "attested_by": null,
+    "tx_ref": "WALKIN-SB-2026-0112",
+    "receipt_ref_no": "WALKIN-SB-2026-0112",
+    "transaction_history": [
+      {
+        "timestamp": "2026-12-21T23:45:56.511711+08:00",
+        "actor": "Hon. Nenito S. Anonat",
+        "event": "Walk-In Document Issued & Approved",
+        "details": "Direct over-the-counter issuance for Miguel Coste (Certificate of Indigency) \u00b7 FREE (\u20b10.00) \u00b7 Ref: WALKIN-SB-2026-0112."
+      }
+    ]
   }
 }
