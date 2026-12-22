@@ -677,7 +677,7 @@
                             <div class="rpt-modal-body">
                                 <p id="rpt-extra-sub" style="margin: 0 0 4px; font-size: 13px; color: #64748B;"></p>
 
-                                <div class="rpt-field" id="rpt-extra-purok-wrap" hidden>
+                                <div class="rpt-field" id="rpt-extra-purok-wrap" style="display:none;" hidden>
                                     <label for="rpt-extra-purok">Purok / Area</label>
                                     <select id="rpt-extra-purok">
                                         <option value="all">All Puroks</option>
@@ -691,7 +691,7 @@
                                     </select>
                                 </div>
 
-                                <div class="rpt-field" id="rpt-extra-survey-type-wrap" hidden>
+                                <div class="rpt-field" id="rpt-extra-survey-type-wrap" style="display:none;" hidden>
                                     <label for="rpt-extra-survey-type">Resident Record Type</label>
                                     <select id="rpt-extra-survey-type">
                                         <option value="all">All (Updated &amp; Newly Registered)</option>
@@ -700,7 +700,7 @@
                                     </select>
                                 </div>
 
-                                <div class="rpt-field" id="rpt-extra-archive-type-wrap" hidden>
+                                <div class="rpt-field" id="rpt-extra-archive-type-wrap" style="display:none;" hidden>
                                     <label for="rpt-extra-archive-type">Archive Category</label>
                                     <select id="rpt-extra-archive-type">
                                         <option value="all">All (Deceased &amp; Archived)</option>
@@ -709,7 +709,7 @@
                                     </select>
                                 </div>
 
-                                <div class="rpt-field" id="rpt-extra-period-wrap" hidden>
+                                <div class="rpt-field" id="rpt-extra-period-wrap" style="display:none;" hidden>
                                     <label for="rpt-extra-period">Period</label>
                                     <select id="rpt-extra-period">
                                         <option value="all">All Time</option>
@@ -731,7 +731,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="rpt-modal-foot">
+                            <div class="rpt-modal-foot" style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
                                 <button type="button" class="outline-button" id="rpt-extra-preview-btn">Preview Report</button>
                                 <button type="button" class="primary-button" id="rpt-extra-download-btn">Download Report</button>
                             </div>
@@ -6553,10 +6553,14 @@
                     const surveyTypeWrap = document.querySelector('#rpt-extra-survey-type-wrap');
                     const archiveTypeWrap = document.querySelector('#rpt-extra-archive-type-wrap');
                     const perWrap = document.querySelector('#rpt-extra-period-wrap');
-                    if (pWrap) pWrap.hidden = !(key === 'households' || key === 'archived_deceased');
-                    if (surveyTypeWrap) surveyTypeWrap.hidden = key !== 'surveys';
-                    if (archiveTypeWrap) archiveTypeWrap.hidden = key !== 'archived_deceased';
-                    if (perWrap) perWrap.hidden = !(key === 'performance' || key === 'surveys');
+                    const showPurok = (key === 'households' || key === 'archived_deceased');
+                    const showSurveyType = (key === 'surveys');
+                    const showArchiveType = (key === 'archived_deceased');
+                    const showPeriod = (key === 'performance' || key === 'surveys');
+                    if (pWrap) { pWrap.hidden = !showPurok; pWrap.style.display = showPurok ? '' : 'none'; }
+                    if (surveyTypeWrap) { surveyTypeWrap.hidden = !showSurveyType; surveyTypeWrap.style.display = showSurveyType ? '' : 'none'; }
+                    if (archiveTypeWrap) { archiveTypeWrap.hidden = !showArchiveType; archiveTypeWrap.style.display = showArchiveType ? '' : 'none'; }
+                    if (perWrap) { perWrap.hidden = !showPeriod; perWrap.style.display = showPeriod ? '' : 'none'; }
                     rptExtraModal.hidden = false;
                     lucide.createIcons();
                 }
