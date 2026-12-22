@@ -2525,12 +2525,9 @@ def download_report(report_name: str):
             filters_summary = f"Period: {period_lbl} · Sector: {grp_lbl} · Purok: {purok_lbl}"
             columns = [
                 ("full_name", "Full Name"),
-                ("age", "Age"),
                 ("gender", "Sex"),
                 ("marital_status", "Civil Status"),
                 ("household", "Household Number"),
-                ("address", "Address"),
-                ("sector", "Sector"),
             ]
             verified_cnt = sum(1 for r in filtered if str(r.get("status") or "").lower() == "verified")
             hh_cnt = len({str(r.get("household") or "").strip() for r in filtered if str(r.get("household") or "").strip()})
