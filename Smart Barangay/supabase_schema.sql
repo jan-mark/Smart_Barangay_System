@@ -102,6 +102,29 @@ alter table public.residents add column if not exists must_change_password boole
 alter table public.residents add column if not exists credentials_issued_at timestamptz;
 alter table public.residents add column if not exists confirmation_email_sent boolean default false;
 alter table public.residents add column if not exists confirmation_email_sent_at timestamptz;
+alter table public.residents add column if not exists reference_number text;
+create unique index if not exists idx_residents_reference_number on public.residents (reference_number) where reference_number is not null;
+alter table public.profiles add column if not exists reference_number text;
+
+create table if not exists public.document_verifications (
+  id bigint generated always as identity primary key,
+  doc_ref text unique not null,
+  document_type text not null,
+  issuing_barangay text not null default 'Barangay Don Felipe Larrazabal, Ormoc City, Leyte, Philippines',
+  issue_date date not null,
+  expires_at date,
+  status text not null default 'Verified' check (status in ('Verified', 'Revoked')),
+  authorized_by text,
+  linked_document_id bigint,
+  remarks text,
+  revoked_at timestamptz,
+  revoked_by text,
+  revoke_reason text,
+  verification_count integer default 0,
+  last_verified_at timestamptz,
+  created_at timestamptz default now()
+);
+create unique index if not exists idx_document_verifications_ref on public.document_verifications (upper(doc_ref));
 alter table public.residents add column if not exists is_4ps boolean default false;
 alter table public.residents add column if not exists sector text;
 

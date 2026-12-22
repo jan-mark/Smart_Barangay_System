@@ -2,6 +2,7 @@ import calendar
 import json
 import os
 import re
+import secrets
 import threading
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -813,6 +814,7 @@ class SupabaseRepository:
         "credentials_issued_at",
         "confirmation_email_sent",
         "confirmation_email_sent_at",
+        "reference_number",
         "sector",
         "latitude",
         "longitude",
@@ -918,6 +920,18 @@ class SupabaseRepository:
             self._resident_name_parts[key] = current_np
             self._save_resident_name_parts()
 
+    def _generate_unique_resident_reference_number(self) -> str:
+        used = {
+            str(m.get("reference_number") or "").strip()
+            for m in self._resident_meta.values()
+            if isinstance(m, dict) and m.get("reference_number")
+        }
+        for _ in range(100):
+            candidate = f"{secrets.randbelow(9_000_000_000) + 1_000_000_000:010d}"
+            if candidate not in used:
+                return candidate
+        return f"{secrets.randbelow(9_000_000_000) + 1_000_000_000:010d}"
+
     def _apply_resident_meta(self, row: dict[str, Any]) -> dict[str, Any]:
         enriched = dict(row)
         key = str(enriched.get("id", ""))
@@ -928,6 +942,14 @@ class SupabaseRepository:
                     enriched[col] = meta[col]
             elif col in meta:
                 enriched[col] = meta[col]
+        ref_val = str(enriched.get("reference_number") or "").strip()
+        if key and not re.fullmatch(r"\d{10}", ref_val):
+            ref_val = self._generate_unique_resident_reference_number()
+            enriched["reference_number"] = ref_val
+            current_meta = dict(self._resident_meta.get(key, {}))
+            current_meta["reference_number"] = ref_val
+            self._resident_meta[key] = current_meta
+            self._save_resident_meta()
         name_parts = self._resident_name_parts.get(key, {})
         if isinstance(name_parts, dict) and name_parts:
             for col in self._RESIDENT_NAME_COLS:
@@ -1000,7 +1022,21 @@ class SupabaseRepository:
             )
             self._mark_online()
             rows = response.data or []
-            enriched = [self._apply_resident_meta(r) for r in rows]
+            enriched = []
+            for r in rows:
+                had_db_ref = bool(re.fullmatch(r"\d{10}", str(r.get("reference_number") or "").strip()))
+                item = self._apply_resident_meta(r)
+                enriched.append(item)
+                if not had_db_ref and item.get("id") is not None and item.get("reference_number"):
+                    try:
+                        (
+                            client.table("residents")
+                            .update({"reference_number": item["reference_number"]})
+                            .eq("id", item["id"])
+                            .execute()
+                        )
+                    except Exception:
+                        pass
             seen: dict[tuple[str, str, str], dict[str, Any]] = {}
             duplicates_to_delete: list[int] = []
             for r in enriched:
@@ -1552,6 +1588,15 @@ class SupabaseRepository:
                 self._mark_offline(str(err))
         return None
 
+    def get_resident_by_reference_number(self, reference_number: str) -> dict[str, Any] | None:
+        clean_ref = re.sub(r"\D", "", str(reference_number or "").strip())
+        if len(clean_ref) != 10:
+            return None
+        for resident in self.list_residents():
+            if str(resident.get("reference_number") or "").strip() == clean_ref:
+                return resident
+        return None
+
     def provision_resident_account(
         self,
         email: str,
@@ -1559,6 +1604,7 @@ class SupabaseRepository:
         password: str,
         resident_id: Any = None,
         phone: str | None = None,
+        reference_number: str | None = None,
         reset_password: bool = False,
     ) -> dict[str, Any]:
         """Automatically creates or links a SmartBarangay resident app account in Supabase Auth + profiles.
@@ -1572,6 +1618,14 @@ class SupabaseRepository:
         client = self._require_server()
         user_id: str | None = None
         created_new = False
+        user_meta: dict[str, Any] = {
+            "full_name": full_name,
+            "role": "resident",
+            "resident_db_id": resident_id,
+            "must_change_password": True,
+        }
+        if reference_number:
+            user_meta["reference_number"] = str(reference_number).strip()
 
         try:
             created = client.auth.admin.create_user(
@@ -1579,12 +1633,7 @@ class SupabaseRepository:
                     "email": clean_email,
                     "password": password,
                     "email_confirm": True,
-                    "user_metadata": {
-                        "full_name": full_name,
-                        "role": "resident",
-                        "resident_db_id": resident_id,
-                        "must_change_password": True,
-                    },
+                    "user_metadata": user_meta,
                 }
             )
             if created and created.user:
@@ -1623,12 +1672,7 @@ class SupabaseRepository:
                         {
                             "password": password,
                             "email_confirm": True,
-                            "user_metadata": {
-                                "full_name": full_name,
-                                "role": "resident",
-                                "resident_db_id": resident_id,
-                                "must_change_password": True,
-                            },
+                            "user_metadata": user_meta,
                         },
                     )
             else:
@@ -2615,10 +2659,14 @@ class SupabaseRepository:
         self,
         resident: dict[str, Any]
     ) -> dict[str, Any]:
-
+        payload = dict(resident)
+        ref_val = str(payload.get("reference_number") or "").strip()
+        if not re.fullmatch(r"\d{10}", ref_val):
+            self._resident_meta = self._load_resident_meta()
+            payload["reference_number"] = self._generate_unique_resident_reference_number()
         return self.insert_row(
             "residents",
-            resident
+            payload
         )
 
     def dashboard_summary(

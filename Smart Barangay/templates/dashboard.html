@@ -351,7 +351,7 @@
                     </section>
                 </div>
 
-                <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="doc-duty-official-wrap" style="display:inline-flex;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;height:40px;box-shadow:0 1px 2px rgba(15,23,42,0.04);" title="Active Barangay Official on Duty shown under Attested by on Certificate of Indigency"><i data-lucide="user-check" style="width:15px;height:15px;color:#1D4ED8;flex-shrink:0;"></i><span style="font-size:11.5px;font-weight:600;color:#64748B;white-space:nowrap;">Official on Duty:</span><select id="doc-duty-official-select" aria-label="Barangay Official on Duty for Certificate of Indigency" style="border:none;outline:none;background:transparent;font-size:12.5px;font-weight:600;color:#0F172A;cursor:pointer;max-width:210px;"><option value="">Auto (Available Official)</option></select></div><button class="walkin-open-btn" type="button" id="open-walkin-doc-btn"><i data-lucide="file-plus-2"></i><span>Walk-In Request</span></button></div></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Walk-In">Walk-In</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
+                <div class="app-view" id="documents-view" hidden><section class="page-heading"><div><h1>Document Processing</h1><p>Certificate issuance, payment verification, and remote digital document release</p></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="doc-duty-official-wrap" style="display:inline-flex;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;height:40px;box-shadow:0 1px 2px rgba(15,23,42,0.04);" title="Active Barangay Official on Duty shown under Attested by on Certificate of Indigency"><i data-lucide="user-check" style="width:15px;height:15px;color:#1D4ED8;flex-shrink:0;"></i><span style="font-size:11.5px;font-weight:600;color:#64748B;white-space:nowrap;">Official on Duty:</span><select id="doc-duty-official-select" aria-label="Barangay Official on Duty for Certificate of Indigency" style="border:none;outline:none;background:transparent;font-size:12.5px;font-weight:600;color:#0F172A;cursor:pointer;max-width:210px;"><option value="">Auto (Available Official)</option></select></div><button class="outline-button" type="button" id="open-doc-verify-registry-btn" style="height:40px;padding:0 14px;border-color:#93C5FD;background:#EFF6FF;color:#1E3A8A;font-weight:700;display:inline-flex;align-items:center;gap:7px;"><i data-lucide="qr-code" style="width:16px;height:16px;"></i><span>QR Verification Registry</span></button><button class="walkin-open-btn" type="button" id="open-walkin-doc-btn"><i data-lucide="file-plus-2"></i><span>Walk-In Request</span></button></div></section><section class="metric-grid compact-metrics"><article class="metric-card"><div class="metric-label">ALL REQUESTS</div><strong id="documents-total">0</strong></article><article class="metric-card"><div class="metric-label">APPROVED</div><strong id="documents-approved">0</strong></article><article class="metric-card"><div class="metric-label">REJECTED</div><strong id="documents-rejected">0</strong></article></section><section class="data-panel"><div class="filter-tabs" data-filter-target="documents"><button class="current" data-filter="all">All</button><button data-filter="Approved">Approved</button><button data-filter="Walk-In">Walk-In</button><button data-filter="Rejected">Rejected</button><input placeholder="Search..." data-search="documents"></div><div class="doc-table-head"><span>RESIDENT</span><span>DOCUMENT TYPE</span><span>DATE REQUESTED</span><span>STATUS</span><span>PROCESSED BY</span><span class="doc-head-actions">ACTIONS</span></div><div class="record-list" id="documents-list"></div></section></div>
 
                 <div class="app-view" id="concerns-view" hidden>
                     <section class="page-heading">
@@ -1658,6 +1658,10 @@
                     <small style="display:block;font-size:11px;font-weight:700;color:#64748B;">RESIDENT</small>
                     <strong id="res-creds-name" style="font-size:14px;color:#0F172A;">—</strong>
                 </div>
+                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;padding:10px 12px;">
+                    <small style="display:block;font-size:11px;font-weight:700;color:#1D4ED8;">10-DIGIT REFERENCE NUMBER (APP LOGIN)</small>
+                    <strong id="res-creds-ref" style="font-size:15px;color:#0B2545;font-family:'JetBrains Mono',monospace;letter-spacing:0.06em;">—</strong>
+                </div>
                 <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;padding:10px 12px;">
                     <small style="display:block;font-size:11px;font-weight:700;color:#64748B;">LOGIN EMAIL</small>
                     <strong id="res-creds-email" style="font-size:14px;color:#0F172A;font-family:'JetBrains Mono',monospace;">—</strong>
@@ -1713,7 +1717,7 @@
             <div id="household-families-bar" class="household-families-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px;">
                 <div id="household-family-tabs" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;"></div>
                 <button type="button" class="outline-button" id="household-add-family-btn" style="height: 30px; padding: 0 10px; font-size: 11.5px; font-weight: 700; color: #0D9488; border-color: #99F6E4; background: #F0FDFA; display: inline-flex; align-items: center; gap: 5px;">
-                    <i data-lucide="plus" style="width: 13px; height: 13px;"></i> <span id="household-add-family-label">Add Family 2</span>
+                    <i data-lucide="plus" style="width: 13px; height: 13px;"></i> <span id="household-add-family-label">Add Another Family</span>
                 </button>
             </div>
 
@@ -8308,9 +8312,7 @@
             const activeFamilyObj = householdFamilies.find((f) => f.familyKey === hh) || householdFamilies[0];
 
             const familyModal = document.querySelector('#family-modal');
-            document.querySelector('#family-banner-name').textContent = activeFamilyObj
-                ? `${familyName} · ${activeFamilyObj.label}`
-                : familyName;
+            document.querySelector('#family-banner-name').textContent = familyName;
             document.querySelector('#family-banner-address').textContent = address;
             const hhIdEl = document.querySelector('#family-banner-hh-id');
             if (hhIdEl) {
@@ -8368,15 +8370,22 @@
                 </div>
             `;
 
-            // Render Family 1, Family 2 (only if present!) tabs inside this Household
+            // Render family tabs inside this Household (clean family names, no "Family 1 / Family 2")
             const tabsWrap = document.querySelector('#household-family-tabs');
             const addFamBtn = document.querySelector('#household-add-family-btn');
             const addFamLabel = document.querySelector('#household-add-family-label');
             if (tabsWrap) {
-                tabsWrap.innerHTML = householdFamilies.map((f) => {
+                const nameCounts = {};
+                householdFamilies.forEach((f) => {
+                    nameCounts[f.familyName] = (nameCounts[f.familyName] || 0) + 1;
+                });
+                tabsWrap.innerHTML = householdFamilies.map((f, idx) => {
                     const isActive = f.familyKey === hh;
+                    const dupSuffix = nameCounts[f.familyName] > 1
+                        ? (idx === 0 ? ' · Primary' : ` · ${(f.leader && f.leader.first_name) || 'Co-Living'}`)
+                        : '';
                     return `<button type="button" class="household-fam-tab ${isActive ? 'is-active' : ''}" data-family-key="${escapeHtml(f.familyKey)}" style="height: 30px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid ${isActive ? '#1D4ED8' : '#CBD5E1'}; background: ${isActive ? '#1D4ED8' : '#FFFFFF'}; color: ${isActive ? '#FFFFFF' : '#334155'};">
-                        ${escapeHtml(f.label)}: ${escapeHtml(f.familyName)} (${f.members.length})
+                        ${escapeHtml(f.familyName)}${escapeHtml(dupSuffix)} (${f.members.length})
                     </button>`;
                 }).join('');
                 tabsWrap.querySelectorAll('.household-fam-tab').forEach((btn) => {
@@ -8384,7 +8393,7 @@
                 });
             }
             if (addFamLabel) {
-                addFamLabel.textContent = `Add Family ${householdFamilies.length + 1}`;
+                addFamLabel.textContent = 'Add Another Family';
             }
             if (addFamBtn) {
                 addFamBtn.dataset.hhNumber = rawHhNum !== 'N/A' ? rawHhNum : '';
@@ -8551,14 +8560,19 @@
                 familyModal.hidden = true;
 
                 delete resModal.dataset.editingId;
-                delete resModal.dataset.addingToFamily;
+                resModal.dataset.addingToFamily = currentInspectingHousehold || hhNumber || 'CO_LIVING';
+                resModal.dataset.addingCoLivingFamily = '1';
                 delete resModal.dataset.leaderId;
                 resModal.dataset.targetFamilyNo = `FAM-${nextIdx}-${Date.now()}`;
                 const delBtn = document.querySelector('#delete-resident-modal-btn');
                 if (delBtn) delBtn.style.display = 'none';
-                setResidentModalMode(false);
-                document.querySelector('#resident-modal-title').textContent = `Add Family ${nextIdx} Head (Household ${hhNumber || 'New'})`;
-                document.querySelector('#resident-form button[type="submit"]').textContent = `Save Family ${nextIdx} Head`;
+                setResidentModalMode(true);
+                document.querySelector('#resident-modal-title').textContent = `Add Another Family (Household ${hhNumber || 'Shared'})`;
+                const subEl = document.querySelector('#resident-modal-subtitle');
+                if (subEl) {
+                    subEl.textContent = 'Register a member of another family sharing this household (not the household head).';
+                }
+                document.querySelector('#resident-form button[type="submit"]').textContent = 'Save Family Member';
                 document.querySelector('#resident-form').reset();
                 document.querySelector('#resident-form [name="household"]').value = hhNumber;
                 document.querySelector('#resident-form [name="address"]').value = hhAddress;
@@ -8812,8 +8826,11 @@
         const openResidentProfileModal = (resident) => {
             if (!resident || !viewResidentModal) return;
             const hhMembers = getHouseholdMembers(resident.family_key);
-            const familyName = getFamilyName(hhMembers, resident.family_key);
+            const isHeadRecord = (m) => Boolean(m && (m.is_head || m.household_role === 'Head' || m.household_role === 'Household Head'));
             const isUnassigned = (!resident.family_key || resident.family_key === 'UNASSIGNED');
+            const leader = hhMembers.find(isHeadRecord) || null;
+            const isResidentHead = Boolean(isUnassigned || isHeadRecord(resident) || (leader && String(leader.id) === String(resident.id)));
+            const familyName = getFamilyName(hhMembers, resident.family_key);
             const initials = String(resident.full_name || 'R').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'R';
             const displayStatus = resident.is_deceased ? 'Deceased' : (resident.status === 'Inactive' ? 'Inactive' : 'Active');
             const badgeClass = resident.is_deceased ? 'inactive' : (resident.status === 'Inactive' ? 'inactive' : 'verified');
@@ -8833,31 +8850,55 @@
             const roleDisplay = (!resident.household_role || resident.household_role === 'Head' || resident.household_role === 'Member')
                 ? (resident.gender === 'Male' ? 'Husband' : 'Wife')
                 : resident.household_role;
+            const hasAgeVal = resident.age !== null && resident.age !== undefined && resident.age !== '';
+            const ageText = hasAgeVal ? `${resident.age} ${Number(resident.age) === 1 ? 'year old' : 'years old'}` : '—';
             const dobFormatted = resident.date_of_birth ? smartBarangayTime.formatDate(resident.date_of_birth) : 'Not specified';
             const sinceFormatted = resident.resident_since ? smartBarangayTime.formatDate(resident.resident_since) : 'Not specified';
 
             const gridEl = document.querySelector('#res-view-grid');
             if (gridEl) {
-                const items = [
-                    ['Address', resident.address || 'Not specified'],
-                    ['Household & Role', isUnassigned ? 'Unassigned' : `${familyName} (HH ${resident.household || '—'}) · ${roleDisplay}`],
-                    ['Age & Sex', `${resident.age || '—'} years old · ${resident.gender || '—'}`],
-                    ['Date of Birth', dobFormatted],
-                    ['Marital Status', resident.marital_status || 'Not specified'],
-                    ['Contact Number', resident.phone || 'Not specified'],
-                    ['Email Address', resident.email || 'Not specified'],
-                    ['Educational Attainment', resident.educational_attainment || 'Not specified'],
-                    ['Type of Residence', resident.residence_type || 'Not specified'],
-                    ['Religion', resident.religion || 'Not specified'],
-                    ['SmartBarangay Account', resident.account_user_id ? (resident.credentials_issued_at ? 'Account Active · Credentials Issued' : 'Account Prepared (Visit Barangay Office for Credentials)') : (resident.email ? 'Ready to Issue Credentials' : 'No Email Address Registered')],
-                    ['Confirmation Email', resident.confirmation_email_sent ? 'Sent' : (resident.email ? 'Not yet sent' : 'No Email')],
-                    ['Family Planning', resident.family_planning || 'None / N/A'],
-                    ['Resident Since', sinceFormatted],
-                ];
+                const hhCodeRaw = String(resident.household || '').trim();
+                const hhCodeLabel = !hhCodeRaw || hhCodeRaw === 'UNASSIGNED'
+                    ? '—'
+                    : (/^HH[\s-]/i.test(hhCodeRaw) ? hhCodeRaw : `HH ${hhCodeRaw}`);
+                let items;
+                if (isResidentHead) {
+                    items = [
+                        ['Address', resident.address || 'Not specified'],
+                        ['Household & Role', isUnassigned ? 'Unassigned' : `${familyName} (${hhCodeLabel}) · ${roleDisplay}`],
+                        ['Age & Sex', `${ageText} · ${resident.gender || '—'}`],
+                        ['Date of Birth', dobFormatted],
+                        ['Marital Status', resident.marital_status || 'Not specified'],
+                        ['Contact Number', resident.phone || 'Not specified'],
+                        ['Email Address', resident.email || 'Not specified'],
+                        ['Educational Attainment', resident.educational_attainment || 'Not specified'],
+                        ['Type of Residence', resident.residence_type || 'Not specified'],
+                        ['Religion', resident.religion || 'Not specified'],
+                        ['Reference Number', resident.reference_number || '—'],
+                        ['Family Planning', resident.family_planning || 'None / N/A'],
+                        ['Resident Since', sinceFormatted],
+                    ];
+                } else {
+                    items = [
+                        ['Reference Number', resident.reference_number || '—'],
+                        ['Relationship to Head', roleDisplay],
+                        ['Age & Sex', `${ageText} · ${resident.gender || '—'}`],
+                        ['Date of Birth', dobFormatted],
+                        ['Marital Status', resident.marital_status || 'Not specified'],
+                        ['Educational Attainment', resident.educational_attainment || 'Not specified'],
+                        ['Religion', resident.religion || 'Not specified'],
+                    ];
+                    if (String(resident.phone || '').trim()) {
+                        items.push(['Contact Number', resident.phone]);
+                    }
+                    if (String(resident.email || '').trim()) {
+                        items.push(['Email Address', resident.email]);
+                    }
+                }
                 gridEl.innerHTML = items.map(([lbl, val]) => `
                     <div class="res-view-item">
                         <small>${escapeHtml(lbl)}</small>
-                        <strong>${escapeHtml(val)}</strong>
+                        <strong${lbl === 'Reference Number' ? ' style="font-family: \'JetBrains Mono\', monospace; letter-spacing: 0.04em;"' : ''}>${escapeHtml(val)}</strong>
                     </div>
                 `).join('');
             }
@@ -8872,6 +8913,7 @@
             }
             const editBtn = document.querySelector('#res-view-edit-btn');
             if (editBtn) {
+                editBtn.innerHTML = `<i data-lucide="edit-3" style="width:14px;height:14px;"></i> ${isResidentHead ? 'Edit Resident' : 'Edit Member'}`;
                 editBtn.onclick = () => {
                     openResidentEditModal(resident);
                 };
@@ -8903,6 +8945,8 @@
                         const credsModal = document.querySelector('#resident-credentials-modal');
                         if (credsModal) {
                             document.querySelector('#res-creds-name').textContent = creds.full_name || resident.full_name || '—';
+                            const refEl = document.querySelector('#res-creds-ref');
+                            if (refEl) refEl.textContent = creds.reference_number || resident.reference_number || '—';
                             document.querySelector('#res-creds-email').textContent = creds.email || resident.email || '—';
                             document.querySelector('#res-creds-password').textContent = creds.temporary_password || '—';
                             credsModal.hidden = false;
@@ -9057,6 +9101,7 @@
             const personSearchText = (p, familyName) => [
                 p.full_name,
                 p.resident_id,
+                p.reference_number,
                 p.household,
                 p.family_no,
                 familyName,
@@ -9214,9 +9259,16 @@
             const rows = document.querySelector('#resident-rows');
             rows.innerHTML = pageRows.length ? pageRows.map((r) => {
                     const hhMembers = getHouseholdMembers(r.family_key);
-                    const familyName = getFamilyName(hhMembers, r.family_key);
-                    const isUnassigned = (!r.family_key || r.family_key === 'UNASSIGNED');
+                    const isHeadRecord = (m) => Boolean(m && (m.is_head || m.household_role === 'Head' || m.household_role === 'Household Head'));
                     const purokLabel = extractPurokLabel(r.address);
+                    const isUnassigned = (!r.family_key || r.family_key === 'UNASSIGNED');
+                    const hhFamilies = (!isUnassigned && r.household && r.household !== 'UNASSIGNED')
+                        ? getHouseholdFamilies(r.household, purokLabel)
+                        : [];
+                    const allHouseholdPeople = hhFamilies.length ? hhFamilies.flatMap((f) => f.members) : hhMembers;
+                    const leader = hhMembers.find(isHeadRecord) || allHouseholdPeople.find(isHeadRecord) || hhMembers[0];
+                    const isRowHead = Boolean(isHeadRecord(r));
+                    const familyName = getFamilyName(hhMembers, r.family_key);
                     const hhLabel = [purokLabel, r.household && r.household !== 'UNASSIGNED' ? r.household : ''].filter(Boolean).join(' · ');
                     const subMeta = [
                         purokLabel,
@@ -9232,17 +9284,21 @@
                     const displayStatusLabel = r.is_deceased ? 'Deceased' : (isInactive ? 'Inactive' : 'Active');
                     const statusBadgeClass = (r.is_deceased || isInactive) ? 'inactive' : 'verified';
                     const statusIcon = (!r.is_deceased && !isInactive) ? '✓ ' : '';
-                    const hhFamilies = (!isUnassigned && r.household && r.household !== 'UNASSIGNED')
-                        ? getHouseholdFamilies(r.household, purokLabel)
-                        : [];
                     const thisFamObj = hhFamilies.find((f) => f.familyKey === r.family_key);
                     const famIndexTag = (hhFamilies.length > 1 || sector === 'families') && thisFamObj
                         ? ` · ${thisFamObj.label}`
                         : '';
                     const totalHhMembersCount = hhFamilies.reduce((sum, f) => sum + f.members.length, 0) || hhMembers.length;
-                    const memberCountLabel = sector === 'households'
-                        ? `${hhFamilies.length || 1} ${(hhFamilies.length || 1) === 1 ? 'Family' : 'Families'} · ${totalHhMembersCount} ${totalHhMembersCount === 1 ? 'Member' : 'Members'}`
-                        : `${hhMembers.length} ${hhMembers.length === 1 ? 'Member' : 'Members'}${famIndexTag}`;
+                    let householdSubLabel = '';
+                    if (showIndividualRows) {
+                        if (!isRowHead && leader && leader.full_name) {
+                            householdSubLabel = `Household Head: ${leader.full_name}`;
+                        }
+                    } else if (sector === 'households') {
+                        householdSubLabel = `${hhFamilies.length || 1} ${(hhFamilies.length || 1) === 1 ? 'Family' : 'Families'} · ${totalHhMembersCount} ${totalHhMembersCount === 1 ? 'Member' : 'Members'}`;
+                    } else {
+                        householdSubLabel = `${hhMembers.length} ${hhMembers.length === 1 ? 'Member' : 'Members'}${famIndexTag}`;
+                    }
 
                     return `
                     <tr data-resident-id="${escapeHtml(r.id)}">
@@ -9263,7 +9319,7 @@
                                 <span class="household-cell-icon"><i data-lucide="home"></i></span>
                                 <span class="household-cell-text">
                                     <strong>${escapeHtml(familyName)}${hhLabel ? ` (${escapeHtml(hhLabel)})` : ''}</strong>
-                                    <small>${escapeHtml(memberCountLabel)}</small>
+                                    ${householdSubLabel ? `<small>${escapeHtml(householdSubLabel)}</small>` : ''}
                                 </span>
                             </button>
                             `}
@@ -9343,6 +9399,7 @@
                 account_email: r.account_email || '',
                 credentials_issued_at: r.credentials_issued_at || '',
                 confirmation_email_sent: Boolean(r.confirmation_email_sent),
+                reference_number: r.reference_number || '',
                 resident_since: r.resident_since,
                 email: r.email || '',
                 phone: r.phone || '',
@@ -11275,6 +11332,7 @@
         document.querySelector('#add-resident').addEventListener('click', () => {
             delete modal.dataset.editingId;
             delete modal.dataset.addingToFamily;
+            delete modal.dataset.addingCoLivingFamily;
             delete modal.dataset.targetFamilyNo;
             delete modal.dataset.leaderId;
             setResidentModalMode(false);
@@ -11499,6 +11557,7 @@
                 const wasAddingToFamily = isAddingToFamily;
                 delete modal.dataset.editingId;
                 delete modal.dataset.addingToFamily;
+                delete modal.dataset.addingCoLivingFamily;
                 delete modal.dataset.targetFamilyNo;
                 delete modal.dataset.leaderId;
                 renderDemographicCounts();
@@ -12302,6 +12361,293 @@
                 if ((event.key === 'Enter' || event.key === ' ') && activeEl?.getAttribute('role') === 'button' && tag !== 'BUTTON' && tag !== 'A' && !isInputLike) {
                     event.preventDefault();
                     activeEl.click();
+                }
+            });
+        })();
+    </script>
+
+    <!-- Digital Document Verification Registry Modal -->
+    <div class="modal" id="doc-verify-registry-modal" hidden>
+        <div class="modal-card" style="max-width: 960px; width: 96%; max-height: 92vh; overflow-y: auto;">
+            <div class="modal-heading" style="margin-bottom: 14px;">
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <img src="/static/municipality_logo.png" alt="Barangay Seal" style="width:42px;height:42px;border-radius:50%;border:1.5px solid #BFDBFE;padding:2px;background:#FFF;">
+                    <div>
+                        <h2 style="margin:0;font-size:18px;color:#0B2545;">Digital Document Verification Registry</h2>
+                        <p style="margin:2px 0 0;font-size:12.5px;color:#64748B;">Barangay Don Felipe Larrazabal, Ormoc City, Leyte &middot; Official QR &amp; Issuance Records</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close doc-verify-reg-close" aria-label="Close verification registry"><i data-lucide="x"></i></button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px;">
+                <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+                    <small style="display:block;font-size:10.5px;font-weight:700;color:#64748B;">REGISTERED</small>
+                    <strong id="dv-stat-total" style="font-size:20px;color:#0B2545;">0</strong>
+                </div>
+                <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:10px 12px;">
+                    <small style="display:block;font-size:10.5px;font-weight:700;color:#065F46;">VERIFIED</small>
+                    <strong id="dv-stat-verified" style="font-size:20px;color:#059669;">0</strong>
+                </div>
+                <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px 12px;">
+                    <small style="display:block;font-size:10.5px;font-weight:700;color:#991B1B;">REVOKED</small>
+                    <strong id="dv-stat-revoked" style="font-size:20px;color:#DC2626;">0</strong>
+                </div>
+                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 12px;">
+                    <small style="display:block;font-size:10.5px;font-weight:700;color:#1D4ED8;">PUBLIC SCANS</small>
+                    <strong id="dv-stat-scans" style="font-size:20px;color:#1E3A8A;">0</strong>
+                </div>
+            </div>
+
+            <form id="doc-verify-register-form" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px;margin-bottom:16px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                    <strong style="font-size:13.5px;color:#0B2545;">Register Official Document Issuance</strong>
+                    <a href="/verify" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:#1D4ED8;text-decoration:none;">Open Public Verification Page &rarr;</a>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+                    <label style="font-size:12px;font-weight:600;color:#334155;">Document Type
+                        <select name="document_type" required style="margin-top:4px;width:100%;height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 10px;background:#FFF;">
+                            <option value="Certificate of Indigency">Certificate of Indigency</option>
+                            <option value="Barangay Clearance">Barangay Clearance</option>
+                            <option value="Certificate of Residency">Certificate of Residency</option>
+                            <option value="Business Clearance">Business Clearance</option>
+                        </select>
+                    </label>
+                    <label style="font-size:12px;font-weight:600;color:#334155;">Document Reference No. (Optional)
+                        <input name="doc_ref" placeholder="Auto-generated if blank" style="margin-top:4px;width:100%;height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 10px;text-transform:uppercase;font-family:'JetBrains Mono',monospace;">
+                    </label>
+                    <label style="font-size:12px;font-weight:600;color:#334155;">Issue Date
+                        <input name="issue_date" type="date" id="dv-issue-date-input" required style="margin-top:4px;width:100%;height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 10px;">
+                    </label>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:10px;align-items:end;">
+                    <label style="font-size:12px;font-weight:600;color:#334155;">Authorized By (Official / Signatory)
+                        <input name="authorized_by" placeholder="e.g. Hon. Nenito S. Anonat" style="margin-top:4px;width:100%;height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 10px;">
+                    </label>
+                    <label style="font-size:12px;font-weight:600;color:#334155;">Remarks (Internal Only — Not Shown Publicly)
+                        <input name="remarks" placeholder="Optional internal note" style="margin-top:4px;width:100%;height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 10px;">
+                    </label>
+                    <button type="submit" class="primary-button" style="height:38px;padding:0 16px;white-space:nowrap;">Register &amp; Generate QR</button>
+                </div>
+            </form>
+
+            <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
+                <input id="dv-search-input" placeholder="Search by reference number, document type, or signatory..." style="flex:1;min-width:220px;height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 12px;font-size:13px;">
+                <select id="dv-status-filter" style="height:38px;border:1px solid #CBD5E1;border-radius:8px;padding:0 12px;font-size:13px;background:#FFF;">
+                    <option value="all">All Statuses</option>
+                    <option value="verified">Verified</option>
+                    <option value="revoked">Revoked</option>
+                </select>
+            </div>
+
+            <div style="border:1px solid #E2E8F0;border-radius:12px;overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+                    <thead>
+                        <tr style="background:#F8FAFC;border-bottom:1px solid #E2E8F0;text-align:left;color:#475569;font-size:11px;text-transform:uppercase;">
+                            <th style="padding:10px 12px;">Reference No.</th>
+                            <th style="padding:10px 12px;">Document Type</th>
+                            <th style="padding:10px 12px;">Issue Date</th>
+                            <th style="padding:10px 12px;">Status</th>
+                            <th style="padding:10px 12px;">Scans</th>
+                            <th style="padding:10px 12px;text-align:right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dv-registry-tbody">
+                        <tr><td colspan="6" style="padding:18px;text-align:center;color:#64748B;">Loading registry...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Official QR Code Verification Card Modal -->
+    <div class="modal" id="doc-verify-qr-modal" hidden>
+        <div class="modal-card" style="max-width: 440px; width: 94%; text-align: center;">
+            <div class="modal-heading" style="margin-bottom: 10px; text-align: left;">
+                <div>
+                    <h2 style="margin:0;font-size:16.5px;color:#0B2545;">Official Verification QR Code</h2>
+                    <p style="margin:2px 0 0;font-size:12px;color:#64748B;">Barangay Don Felipe Larrazabal, Ormoc City, Leyte</p>
+                </div>
+                <button type="button" class="modal-close doc-verify-qr-close" aria-label="Close QR dialog"><i data-lucide="x"></i></button>
+            </div>
+            <div id="dv-qr-print-area" style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:14px;padding:18px 16px;margin-bottom:14px;">
+                <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;">
+                    <img src="/static/municipality_logo.png" alt="Seal" style="width:28px;height:28px;border-radius:50%;">
+                    <strong style="font-size:12px;color:#0B2545;text-transform:uppercase;letter-spacing:0.04em;">Barangay Don Felipe Larrazabal</strong>
+                </div>
+                <div id="dv-qr-doc-type" style="font-size:13.5px;font-weight:800;color:#1D4ED8;margin-bottom:10px;">—</div>
+                <div style="display:inline-flex;padding:10px;border:1px solid #E2E8F0;border-radius:12px;background:#FFF;margin-bottom:10px;">
+                    <img id="dv-qr-img" src="" alt="Document Verification QR Code" style="width:200px;height:200px;display:block;">
+                </div>
+                <div id="dv-qr-ref" style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:800;color:#0B2545;letter-spacing:0.05em;margin-bottom:6px;">—</div>
+                <p style="margin:0;font-size:11.5px;color:#475569;font-weight:600;">Verify the authenticity of this document by scanning the QR code.</p>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <button type="button" class="outline-button" id="dv-qr-copy-btn" style="height:36px;padding:0 12px;font-size:12px;">Copy Verify Link</button>
+                <a id="dv-qr-download-btn" href="#" download="" class="outline-button" style="height:36px;padding:0 12px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none;">Download SVG</a>
+                <a id="dv-qr-open-btn" href="#" target="_blank" rel="noopener" class="primary-button" style="height:36px;padding:0 14px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none;">Open Verification Page</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            const regModal = document.querySelector('#doc-verify-registry-modal');
+            const qrModal = document.querySelector('#doc-verify-qr-modal');
+            const openRegBtn = document.querySelector('#open-doc-verify-registry-btn');
+            const regForm = document.querySelector('#doc-verify-register-form');
+            const tbody = document.querySelector('#dv-registry-tbody');
+            const searchInput = document.querySelector('#dv-search-input');
+            const statusFilter = document.querySelector('#dv-status-filter');
+            const issueDateInput = document.querySelector('#dv-issue-date-input');
+            let currentQrUrl = '';
+
+            const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+            const openQrPreview = (rec) => {
+                if (!qrModal || !rec) return;
+                const ref = rec.doc_ref || '';
+                const qrSrc = `/api/verification/qr/${encodeURIComponent(ref)}.svg`;
+                currentQrUrl = rec.verify_url || `${window.location.origin}/verify/${encodeURIComponent(ref)}`;
+                const img = document.querySelector('#dv-qr-img');
+                if (img) img.src = qrSrc;
+                const refEl = document.querySelector('#dv-qr-ref');
+                if (refEl) refEl.textContent = ref;
+                const typeEl = document.querySelector('#dv-qr-doc-type');
+                if (typeEl) typeEl.textContent = rec.document_type || 'Official Barangay Document';
+                const dlBtn = document.querySelector('#dv-qr-download-btn');
+                if (dlBtn) { dlBtn.href = qrSrc; dlBtn.download = `${ref}-qr.svg`; }
+                const openBtn = document.querySelector('#dv-qr-open-btn');
+                if (openBtn) openBtn.href = currentQrUrl;
+                qrModal.hidden = false;
+                if (window.lucide) lucide.createIcons();
+            };
+
+            const loadRegistry = async () => {
+                if (!tbody) return;
+                const q = encodeURIComponent((searchInput?.value || '').trim());
+                const st = encodeURIComponent(statusFilter?.value || 'all');
+                tbody.innerHTML = '<tr><td colspan="6" style="padding:18px;text-align:center;color:#64748B;">Loading registry...</td></tr>';
+                try {
+                    const resp = await fetch(`/api/verification/registry?q=${q}&status=${st}`);
+                    const json = await resp.json();
+                    if (!resp.ok) throw new Error(json.error || 'Could not load registry');
+                    const rows = json.data || [];
+                    const s = json.summary || {};
+                    const setTxt = (id, val) => { const el = document.querySelector(id); if (el) el.textContent = String(val ?? 0); };
+                    setTxt('#dv-stat-total', s.total || 0);
+                    setTxt('#dv-stat-verified', s.verified || 0);
+                    setTxt('#dv-stat-revoked', s.revoked || 0);
+                    setTxt('#dv-stat-scans', s.total_scans || 0);
+
+                    if (!rows.length) {
+                        tbody.innerHTML = '<tr><td colspan="6" style="padding:22px;text-align:center;color:#64748B;">No registered documents found. Register an official document above or approve a document request to generate a QR code.</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = rows.map((rec) => {
+                        const isRevoked = String(rec.status || '').toLowerCase() === 'revoked';
+                        const badge = isRevoked
+                            ? '<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;">REVOKED</span>'
+                            : '<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#ECFDF5;color:#059669;border:1px solid #A7F3D0;">VERIFIED</span>';
+                        return `
+                            <tr style="border-bottom:1px solid #F1F5F9;">
+                                <td style="padding:10px 12px;font-family:'JetBrains Mono',monospace;font-weight:700;color:#0B2545;">${esc(rec.doc_ref)}</td>
+                                <td style="padding:10px 12px;font-weight:600;color:#0F172A;">${esc(rec.document_type)}</td>
+                                <td style="padding:10px 12px;color:#475569;">${esc(rec.issue_date || '—')}</td>
+                                <td style="padding:10px 12px;">${badge}</td>
+                                <td style="padding:10px 12px;color:#475569;font-weight:600;">${esc(rec.verification_count || 0)}</td>
+                                <td style="padding:10px 12px;text-align:right;white-space:nowrap;">
+                                    <button type="button" class="outline-button dv-view-qr-btn" data-ref="${esc(rec.doc_ref)}" style="height:28px;padding:0 9px;font-size:11.5px;margin-right:4px;">QR Code</button>
+                                    <a href="${esc(rec.verify_url || `/verify/${rec.doc_ref}`)}" target="_blank" rel="noopener" class="outline-button" style="height:28px;padding:0 9px;font-size:11.5px;margin-right:4px;display:inline-flex;align-items:center;text-decoration:none;">Verify</a>
+                                    ${isRevoked
+                                        ? `<button type="button" class="outline-button dv-restore-btn" data-ref="${esc(rec.doc_ref)}" style="height:28px;padding:0 9px;font-size:11.5px;color:#059669;border-color:#A7F3D0;background:#ECFDF5;">Restore</button>`
+                                        : `<button type="button" class="outline-button dv-revoke-btn" data-ref="${esc(rec.doc_ref)}" style="height:28px;padding:0 9px;font-size:11.5px;color:#DC2626;border-color:#FECACA;background:#FEF2F2;">Revoke</button>`}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+
+                    const byRef = Object.fromEntries(rows.map((r) => [r.doc_ref, r]));
+                    tbody.querySelectorAll('.dv-view-qr-btn').forEach((btn) => {
+                        btn.addEventListener('click', () => openQrPreview(byRef[btn.dataset.ref]));
+                    });
+                    tbody.querySelectorAll('.dv-revoke-btn').forEach((btn) => {
+                        btn.addEventListener('click', async () => {
+                            const ref = btn.dataset.ref;
+                            const reason = window.prompt(`Enter reason for revoking ${ref}:`, 'Officially revoked by Barangay Administration.');
+                            if (reason === null) return;
+                            const r = await fetch(`/api/verification/registry/${encodeURIComponent(ref)}/revoke`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ reason }),
+                            });
+                            const res = await r.json().catch(() => ({}));
+                            if (!r.ok) { alert(res.error || 'Failed to revoke document.'); return; }
+                            loadRegistry();
+                        });
+                    });
+                    tbody.querySelectorAll('.dv-restore-btn').forEach((btn) => {
+                        btn.addEventListener('click', async () => {
+                            const ref = btn.dataset.ref;
+                            if (!window.confirm(`Restore ${ref} to VERIFIED status?`)) return;
+                            const r = await fetch(`/api/verification/registry/${encodeURIComponent(ref)}/restore`, { method: 'POST' });
+                            const res = await r.json().catch(() => ({}));
+                            if (!r.ok) { alert(res.error || 'Failed to restore document.'); return; }
+                            loadRegistry();
+                        });
+                    });
+                } catch (err) {
+                    tbody.innerHTML = `<tr><td colspan="6" style="padding:18px;text-align:center;color:#DC2626;">${esc(err.message || 'Could not load verification registry.')}</td></tr>`;
+                }
+            };
+
+            openRegBtn?.addEventListener('click', () => {
+                if (!regModal) return;
+                if (issueDateInput && !issueDateInput.value) {
+                    issueDateInput.value = new Date().toISOString().slice(0, 10);
+                }
+                regModal.hidden = false;
+                if (window.lucide) lucide.createIcons();
+                loadRegistry();
+            });
+            document.querySelectorAll('.doc-verify-reg-close').forEach((b) => b.addEventListener('click', () => { if (regModal) regModal.hidden = true; }));
+            document.querySelectorAll('.doc-verify-qr-close').forEach((b) => b.addEventListener('click', () => { if (qrModal) qrModal.hidden = true; }));
+            searchInput?.addEventListener('input', () => loadRegistry());
+            statusFilter?.addEventListener('change', () => loadRegistry());
+
+            regForm?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const fd = new FormData(regForm);
+                const payload = Object.fromEntries(fd.entries());
+                const submitBtn = regForm.querySelector('button[type="submit"]');
+                if (submitBtn) submitBtn.disabled = true;
+                try {
+                    const resp = await fetch('/api/verification/registry', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    });
+                    const res = await resp.json().catch(() => ({}));
+                    if (!resp.ok) {
+                        alert(res.error || 'Could not register document.');
+                        return;
+                    }
+                    regForm.reset();
+                    if (issueDateInput) issueDateInput.value = new Date().toISOString().slice(0, 10);
+                    await loadRegistry();
+                    if (res.data) openQrPreview(res.data);
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
+
+            document.querySelector('#dv-qr-copy-btn')?.addEventListener('click', async () => {
+                if (!currentQrUrl) return;
+                try {
+                    await navigator.clipboard.writeText(currentQrUrl);
+                    alert('Verification link copied to clipboard.');
+                } catch {
+                    window.prompt('Copy verification link:', currentQrUrl);
                 }
             });
         })();

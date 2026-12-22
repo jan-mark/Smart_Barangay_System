@@ -25,6 +25,9 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.graphics.barcode import qr as rl_qr
+from reportlab.graphics.shapes import Drawing
+from reportlab.graphics import renderPDF, renderSVG
 
 from supabase_repository import (
     RepositoryConfigurationError,
@@ -4144,25 +4147,25 @@ def _generate_resident_temp_password(length: int = 12) -> str:
     return "".join(chars)
 
 
-def _send_resident_registration_confirmation_email(to_email: str, full_name: str) -> dict:
+def _send_resident_registration_confirmation_email(to_email: str, full_name: str, reference_number: str | None = None) -> dict:
     """Send a registration confirmation email ONLY — never includes username, password, or login credentials."""
     brgy = get_barangay_settings()
     brgy_name = brgy.get("barangay_name") or "Barangay Don Felipe Larrazabal"
     municipality = brgy.get("municipality") or "Ormoc City"
     province = brgy.get("province") or "Leyte"
+    ref_line = f"Your Unique 10-Digit Reference Number: {reference_number}\n\n" if reference_number else ""
     subject = f"SmartBarangay Registration Confirmation - {brgy_name}"
     body = (
         f"Dear {full_name},\n\n"
         f"Welcome to SmartBarangay!\n\n"
         f"This email confirms that your resident profile has been successfully registered and activated "
         f"in the SmartBarangay system of {brgy_name}, {municipality}, {province}.\n\n"
+        f"{ref_line}"
         f"Your SmartBarangay application account has been prepared and linked to your official resident record.\n\n"
-        f"Next Step - Obtain Your Login Credentials:\n"
-        f"For your security, login credentials are not sent via email. Please visit the Barangay Office "
-        f"personally with a valid ID so authorized Barangay Personnel can provide your initial login credentials.\n\n"
-        f"Once you receive your credentials at the Barangay Office, you can sign in to the SmartBarangay "
-        f"application (you will be prompted to set your own personal password on your first login) to access "
-        f"barangay announcements, document requests, and resident services.\n\n"
+        f"Next Step - Log In to the SmartBarangay App:\n"
+        f"Use your unique 10-digit Reference Number to log in to the SmartBarangay app. "
+        f"If you need assistance or initial login credentials, please visit the Barangay Office "
+        f"personally with a valid ID.\n\n"
         f"Thank you,\n"
         f"{brgy_name} Administration"
     )
@@ -4344,6 +4347,7 @@ def create_resident():
                     password=temp_pw,
                     resident_id=resident.get("id"),
                     phone=str(payload.get("phone", "")).strip() or None,
+                    reference_number=str(resident.get("reference_number") or "").strip() or None,
                     reset_password=False,
                 )
                 account_info = {
@@ -4365,7 +4369,11 @@ def create_resident():
 
             email_info["attempted"] = True
             try:
-                mail_res = _send_resident_registration_confirmation_email(clean_email, full_name_clean)
+                mail_res = _send_resident_registration_confirmation_email(
+                    clean_email,
+                    full_name_clean,
+                    reference_number=str(resident.get("reference_number") or "").strip() or None,
+                )
                 email_info["sent"] = bool(mail_res.get("smtp_delivered"))
                 email_info["error"] = mail_res.get("smtp_error")
                 if email_info["sent"]:
@@ -4631,6 +4639,7 @@ def issue_resident_credentials(resident_id: int):
     if not email or "@" not in email:
         return jsonify({"error": "This resident does not have a registered email address. Please edit the resident profile and add an email first."}), 400
     full_name = str(existing.get("full_name") or "Resident").strip()
+    ref_number = str(existing.get("reference_number") or "").strip()
     temp_password = _generate_resident_temp_password()
     try:
         prov = supabase_repository.provision_resident_account(
@@ -4639,6 +4648,7 @@ def issue_resident_credentials(resident_id: int):
             password=temp_password,
             resident_id=resident_id,
             phone=str(existing.get("phone") or "").strip() or None,
+            reference_number=ref_number or None,
             reset_password=True,
         )
         now_iso = manila_now().isoformat()
@@ -4651,12 +4661,13 @@ def issue_resident_credentials(resident_id: int):
         record_audit_log(
             "ISSUE_RESIDENT_CREDENTIALS",
             "Residents",
-            f"Issued temporary login credentials in-person for {full_name} ({email}).",
+            f"Issued temporary login credentials in-person for {full_name} ({email}, Ref: {ref_number or 'N/A'}).",
             severity="info",
         )
         return jsonify({
             "data": {
                 "resident_id": resident_id,
+                "reference_number": ref_number,
                 "full_name": full_name,
                 "email": email,
                 "temporary_password": temp_password,
@@ -4667,6 +4678,37 @@ def issue_resident_credentials(resident_id: int):
     except Exception as error:
         app.logger.exception("Could not issue resident credentials")
         return jsonify({"error": str(error)}), 502
+
+
+@app.post("/api/resident-app/login")
+def resident_app_reference_login():
+    """Authenticate a resident for the SmartBarangay app using their unique 10-digit Reference Number."""
+    payload = request.get_json(silent=True) or {}
+    raw_ref = str(payload.get("reference_number") or payload.get("ref_no") or "").strip()
+    clean_ref = re.sub(r"\D", "", raw_ref)
+    if len(clean_ref) != 10:
+        return jsonify({"error": "Please enter a valid 10-digit Reference Number."}), 400
+    resident = supabase_repository.get_resident_by_reference_number(clean_ref)
+    if not resident:
+        return jsonify({"error": "Reference Number not found. Please check with the Barangay Office."}), 404
+    if bool(resident.get("is_deceased")) or str(resident.get("status") or "").strip().lower() in ("inactive", "deceased"):
+        return jsonify({"error": "This resident account is currently inactive. Please contact the Barangay Office."}), 403
+    return jsonify({
+        "ok": True,
+        "data": {
+            "id": resident.get("id"),
+            "resident_id": resident.get("resident_id"),
+            "reference_number": resident.get("reference_number"),
+            "full_name": resident.get("full_name"),
+            "household": resident.get("household"),
+            "household_role": resident.get("household_role"),
+            "is_head": bool(resident.get("is_head")),
+            "address": resident.get("address"),
+            "email": resident.get("email"),
+            "phone": resident.get("phone"),
+            "status": resident.get("status"),
+        }
+    })
 
 
 @app.post("/api/residents/<int:resident_id>/resend-confirmation")
@@ -4680,7 +4722,11 @@ def resend_resident_confirmation_email(resident_id: int):
     if not email or "@" not in email:
         return jsonify({"error": "This resident does not have a registered email address."}), 400
     full_name = str(existing.get("full_name") or "Resident").strip()
-    mail_res = _send_resident_registration_confirmation_email(email, full_name)
+    mail_res = _send_resident_registration_confirmation_email(
+        email,
+        full_name,
+        reference_number=str(existing.get("reference_number") or "").strip() or None,
+    )
     sent = bool(mail_res.get("smtp_delivered"))
     if sent:
         try:
@@ -6896,6 +6942,10 @@ def _certificate_pdf(document: dict) -> bytes:
     ]
     letterhead_path = next((p for p in _letterhead_candidates if os.path.exists(p)), "")
 
+    verify_record = _ensure_verification_record_for_document(document)
+    verify_doc_ref = str(verify_record.get("doc_ref") or "").strip() if verify_record else ""
+    verify_url = _build_public_verify_url(verify_doc_ref) if verify_doc_ref else ""
+
     def _draw_official_letterhead(canvas, _doc):
         canvas.saveState()
         if letterhead_path and os.path.exists(letterhead_path):
@@ -6913,6 +6963,51 @@ def _certificate_pdf(document: dict) -> bytes:
             canvas.drawCentredString(A4[0] / 2, A4[1] - 48, "Republic of the Philippines")
             canvas.drawCentredString(A4[0] / 2, A4[1] - 64, "OFFICE OF THE SANGGUNIANG BARANGAY")
             canvas.drawCentredString(A4[0] / 2, A4[1] - 80, f"{brgy_name_raw}, {brgy_city_raw}")
+
+        # Official Digital Document Verification QR Code stamp (bottom-right)
+        if verify_doc_ref and verify_url:
+            try:
+                qr_size = 64.0
+                box_w = 192.0
+                box_h = 74.0
+                box_x = A4[0] - box_w - 30.0
+                box_y = 26.0
+
+                canvas.setFillColor(colors.white)
+                canvas.setStrokeColor(colors.HexColor("#CBD5E1"))
+                canvas.setLineWidth(0.75)
+                canvas.roundRect(box_x, box_y, box_w, box_h, 6, stroke=1, fill=1)
+
+                qr_widget = rl_qr.QrCodeWidget(verify_url, barLevel="M")
+                qx0, qy0, qx1, qy1 = qr_widget.getBounds()
+                qw = max(1.0, float(qx1 - qx0))
+                qh = max(1.0, float(qy1 - qy0))
+                qscale = qr_size / max(qw, qh)
+                qr_drawing = Drawing(
+                    qr_size,
+                    qr_size,
+                    transform=[qscale, 0, 0, qscale, -qx0 * qscale, -qy0 * qscale],
+                )
+                qr_drawing.add(qr_widget)
+                renderPDF.draw(qr_drawing, canvas, box_x + 5.0, box_y + 5.0)
+
+                text_x = box_x + qr_size + 11.0
+                canvas.setFillColor(colors.HexColor("#0B2545"))
+                canvas.setFont("Helvetica-Bold", 6.6)
+                canvas.drawString(text_x, box_y + box_h - 14.0, "OFFICIAL VERIFICATION")
+                canvas.setFillColor(colors.HexColor("#1D4ED8"))
+                canvas.setFont("Courier-Bold", 6.6)
+                canvas.drawString(text_x, box_y + box_h - 24.5, verify_doc_ref[:22])
+                canvas.setFillColor(colors.HexColor("#475569"))
+                canvas.setFont("Helvetica", 5.8)
+                canvas.drawString(text_x, box_y + box_h - 36.5, "Verify the authenticity of this")
+                canvas.drawString(text_x, box_y + box_h - 44.5, "document by scanning the")
+                canvas.drawString(text_x, box_y + box_h - 52.5, "QR code.")
+                canvas.setFillColor(colors.HexColor("#64748B"))
+                canvas.setFont("Helvetica-Oblique", 5.2)
+                canvas.drawString(text_x, box_y + 7.5, "Authorized Barangay Record")
+            except Exception:
+                pass
         canvas.restoreState()
 
     def _signature_block(
@@ -7888,6 +7983,524 @@ def register_account():
     except Exception as error:
         app.logger.exception("Account registration failed")
         return jsonify({"error": str(error)}), 502
+
+# ==============================================================================
+# DIGITAL DOCUMENT VERIFICATION SYSTEM (QR CODE + AUTHORIZED ISSUANCE REGISTRY)
+# Barangay Don Felipe Larrazabal, Ormoc City, Leyte, Philippines
+# ==============================================================================
+import threading as _verify_threading
+
+_DOC_VERIFY_LOCK = _verify_threading.Lock()
+_DOC_VERIFY_REGISTRY_PATH = (
+    os.path.join("/tmp", "document_verification_registry.json")
+    if os.getenv("VERCEL")
+    else os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "document_verification_registry.json",
+    )
+)
+_DOC_VERIFY_DB_COLS = (
+    "doc_ref",
+    "document_type",
+    "issuing_barangay",
+    "issue_date",
+    "expires_at",
+    "status",
+    "authorized_by",
+    "linked_document_id",
+    "remarks",
+    "revoked_at",
+    "revoked_by",
+    "revoke_reason",
+    "verification_count",
+    "last_verified_at",
+    "created_at",
+)
+_DOC_VERIFY_TYPE_CODES = {
+    "Certificate of Indigency": "IND",
+    "Barangay Clearance": "CLR",
+    "Certificate of Residency": "RES",
+    "Business Clearance": "BUS",
+}
+
+
+def _normalize_doc_ref(raw_ref: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "", str(raw_ref or "").strip().upper())
+    return cleaned[:48]
+
+
+def _load_doc_verify_registry() -> dict[str, dict]:
+    merged: dict[str, dict] = {}
+    if os.path.exists(_DOC_VERIFY_REGISTRY_PATH):
+        try:
+            with open(_DOC_VERIFY_REGISTRY_PATH, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                for k, v in data.items():
+                    if isinstance(v, dict):
+                        merged[str(k).upper()] = v
+        except Exception:
+            pass
+    try:
+        client = getattr(supabase_repository, "client", None)
+        if client is not None:
+            resp = client.table("document_verifications").select("*").execute()
+            for row in (resp.data or []):
+                ref = str(row.get("doc_ref") or "").strip().upper()
+                if ref:
+                    merged[ref] = dict(row)
+    except Exception:
+        pass
+    return merged
+
+
+def _save_doc_verify_registry(registry: dict[str, dict], changed_record: dict | None = None) -> None:
+    try:
+        tmp_path = f"{_DOC_VERIFY_REGISTRY_PATH}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(registry, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, _DOC_VERIFY_REGISTRY_PATH)
+    except Exception:
+        pass
+    if isinstance(changed_record, dict) and changed_record.get("doc_ref"):
+        try:
+            client = getattr(supabase_repository, "client", None)
+            if client is not None:
+                db_row = {k: changed_record.get(k) for k in _DOC_VERIFY_DB_COLS if k in changed_record}
+                if db_row.get("expires_at") == "":
+                    db_row["expires_at"] = None
+                client.table("document_verifications").upsert(db_row, on_conflict="doc_ref").execute()
+        except Exception:
+            pass
+
+
+def _generate_unique_doc_verify_ref(document_type: str, registry: dict[str, dict]) -> str:
+    code = _DOC_VERIFY_TYPE_CODES.get(str(document_type or "").strip(), "DOC")
+    year = manila_today().year
+    for _ in range(100):
+        digits = f"{secrets.randbelow(900000) + 100000:06d}"
+        candidate = f"BDFL-{year}-{code}-{digits}"
+        if candidate.upper() not in registry:
+            return candidate
+    return f"BDFL-{year}-{code}-{secrets.token_hex(4).upper()}"
+
+
+def _build_public_verify_url(doc_ref: str) -> str:
+    base = str(os.getenv("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if not base:
+        try:
+            base = request.host_url.rstrip("/")
+        except RuntimeError:
+            base = "http://127.0.0.1:5000"
+    return f"{base}/verify/{doc_ref}"
+
+
+def _render_qr_svg_string(content: str, size: int = 220) -> str:
+    qr_widget = rl_qr.QrCodeWidget(content, barLevel="M")
+    x0, y0, x1, y1 = qr_widget.getBounds()
+    w = max(1.0, float(x1 - x0))
+    h = max(1.0, float(y1 - y0))
+    scale = float(size) / max(w, h)
+    drawing = Drawing(size, size, transform=[scale, 0, 0, scale, -x0 * scale, -y0 * scale])
+    drawing.add(qr_widget)
+    return renderSVG.drawToString(drawing)
+
+
+def _ensure_verification_record_for_document(document: dict) -> dict | None:
+    """Connects an officially approved/released barangay document to a unique verification record.
+    Never creates an authentic verification record for unapproved, pending, or rejected requests."""
+    if not isinstance(document, dict):
+        return None
+    doc_status = str(document.get("status") or "").strip()
+    if doc_status not in {"Approved", "Resolved"}:
+        return None
+    doc_type = str(document.get("document_type") or "").strip()
+    if doc_type not in DOCUMENT_TYPES:
+        return None
+
+    doc_id = document.get("id")
+    tx_ref = _normalize_doc_ref(
+        str(document.get("verification_ref") or document.get("tx_ref") or document.get("request_id") or "")
+    )
+    brgy_cfg = get_barangay_settings()
+    brgy_full = (
+        f"{str(brgy_cfg.get('barangay_name') or DEFAULT_BARANGAY_SETTINGS['barangay_name']).strip()}, "
+        f"{str(brgy_cfg.get('municipality') or DEFAULT_BARANGAY_SETTINGS['municipality']).strip()}, "
+        f"{str(brgy_cfg.get('province') or DEFAULT_BARANGAY_SETTINGS['province']).strip()}, Philippines"
+    )
+    issued_raw = str(document.get("issued_at") or document.get("verified_at") or "").strip()
+    issue_date_str = issued_raw[:10] if len(issued_raw) >= 10 else manila_today().isoformat()
+    expires_raw = str(document.get("expires_at") or "").strip()
+    if len(expires_raw) >= 10:
+        expires_str = expires_raw[:10]
+    else:
+        policy = get_document_policy(doc_type)
+        try:
+            expires_str = add_calendar_months(date.fromisoformat(issue_date_str), int(policy["validity_months"])).isoformat()
+        except Exception:
+            expires_str = ""
+
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        if doc_id is not None:
+            for existing in registry.values():
+                if str(existing.get("linked_document_id") or "") == str(doc_id):
+                    return dict(existing)
+        if tx_ref and tx_ref in registry:
+            return dict(registry[tx_ref])
+
+        doc_ref = _generate_unique_doc_verify_ref(doc_type, registry)
+        now_iso = manila_now().isoformat()
+        record = {
+            "doc_ref": doc_ref,
+            "document_type": doc_type,
+            "issuing_barangay": brgy_full,
+            "issue_date": issue_date_str,
+            "expires_at": expires_str,
+            "status": "Verified",
+            "authorized_by": str(document.get("verified_by") or _resolve_punong_barangay(brgy_cfg)).strip(),
+            "linked_document_id": doc_id,
+            "source_tx_ref": tx_ref or None,
+            "remarks": "Automatically registered upon official barangay document approval.",
+            "created_at": now_iso,
+            "revoked_at": None,
+            "revoked_by": None,
+            "revoke_reason": None,
+            "verification_count": 0,
+            "last_verified_at": None,
+        }
+        registry[doc_ref.upper()] = record
+        _save_doc_verify_registry(registry, changed_record=record)
+        return dict(record)
+
+
+def _public_verification_payload(doc_ref_input: str, record_audit: bool = True) -> tuple[str, dict]:
+    """Resolves a document reference number into a privacy-safe public verification response."""
+    clean_ref = _normalize_doc_ref(doc_ref_input)
+    now_iso = manila_now().isoformat()
+    brgy_cfg = get_barangay_settings()
+    default_brgy = (
+        f"{str(brgy_cfg.get('barangay_name') or DEFAULT_BARANGAY_SETTINGS['barangay_name']).strip()}, "
+        f"{str(brgy_cfg.get('municipality') or DEFAULT_BARANGAY_SETTINGS['municipality']).strip()}, "
+        f"{str(brgy_cfg.get('province') or DEFAULT_BARANGAY_SETTINGS['province']).strip()}, Philippines"
+    )
+    matched: dict | None = None
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        if clean_ref:
+            matched = registry.get(clean_ref)
+            if not matched:
+                for rec in registry.values():
+                    if _normalize_doc_ref(str(rec.get("source_tx_ref") or "")) == clean_ref:
+                        matched = rec
+                        break
+            if matched:
+                matched["verification_count"] = int(matched.get("verification_count") or 0) + 1
+                matched["last_verified_at"] = now_iso
+                registry[str(matched["doc_ref"]).upper()] = matched
+                _save_doc_verify_registry(registry, changed_record=matched)
+                matched = dict(matched)
+
+    if not matched:
+        status_code = "NOT_FOUND"
+        payload = {
+            "status": "NOT_FOUND",
+            "status_label": "NOT FOUND",
+            "status_message": "No matching authorized barangay issuance record exists for this reference number.",
+            "doc_ref": clean_ref or str(doc_ref_input or "").strip(),
+            "document_type": None,
+            "issuing_barangay": default_brgy,
+            "issue_date": None,
+            "expires_at": None,
+            "revoked_at": None,
+            "revoke_reason": None,
+            "verified_at": now_iso,
+        }
+    elif str(matched.get("status") or "").strip().lower() == "revoked":
+        status_code = "REVOKED"
+        payload = {
+            "status": "REVOKED",
+            "status_label": "REVOKED",
+            "status_message": "This document has been officially revoked by the barangay administration and is no longer valid.",
+            "doc_ref": matched.get("doc_ref"),
+            "document_type": matched.get("document_type"),
+            "issuing_barangay": matched.get("issuing_barangay") or default_brgy,
+            "issue_date": matched.get("issue_date"),
+            "expires_at": matched.get("expires_at"),
+            "revoked_at": matched.get("revoked_at"),
+            "revoke_reason": matched.get("revoke_reason") or "Officially revoked by Barangay Administration.",
+            "verified_at": now_iso,
+        }
+    else:
+        status_code = "VERIFIED"
+        payload = {
+            "status": "VERIFIED",
+            "status_label": "VERIFIED",
+            "status_message": "This document matches an authorized barangay issuance record.",
+            "doc_ref": matched.get("doc_ref"),
+            "document_type": matched.get("document_type"),
+            "issuing_barangay": matched.get("issuing_barangay") or default_brgy,
+            "issue_date": matched.get("issue_date"),
+            "expires_at": matched.get("expires_at"),
+            "revoked_at": None,
+            "revoke_reason": None,
+            "verified_at": now_iso,
+        }
+
+    if record_audit and clean_ref:
+        try:
+            client_ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "unknown").split(",")[0].strip()
+            record_audit_log(
+                "VERIFY_DOCUMENT_PUBLIC",
+                "Document Verification",
+                f"Public QR/reference verification for {clean_ref} -> {status_code} (IP: {client_ip}).",
+                severity="warning" if status_code != "VERIFIED" else "info",
+            )
+        except Exception:
+            pass
+    return status_code, payload
+
+
+@app.get("/verify")
+def public_verify_portal():
+    query_ref = str(request.args.get("ref") or "").strip()
+    if query_ref:
+        return redirect(url_for("public_verify_document", doc_ref=_normalize_doc_ref(query_ref) or query_ref))
+    brgy_cfg = get_barangay_settings()
+    return render_template(
+        "verify_document.html",
+        result=None,
+        query_ref="",
+        barangay_name=str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"]),
+        municipality=str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"]),
+        province=str(brgy_cfg.get("province") or DEFAULT_BARANGAY_SETTINGS["province"]),
+    )
+
+
+@app.get("/verify/<path:doc_ref>")
+def public_verify_document(doc_ref: str):
+    _status_code, result = _public_verification_payload(doc_ref, record_audit=True)
+    brgy_cfg = get_barangay_settings()
+    return render_template(
+        "verify_document.html",
+        result=result,
+        query_ref=result.get("doc_ref") or doc_ref,
+        barangay_name=str(brgy_cfg.get("barangay_name") or DEFAULT_BARANGAY_SETTINGS["barangay_name"]),
+        municipality=str(brgy_cfg.get("municipality") or DEFAULT_BARANGAY_SETTINGS["municipality"]),
+        province=str(brgy_cfg.get("province") or DEFAULT_BARANGAY_SETTINGS["province"]),
+    )
+
+
+@app.get("/api/public/verify/<path:doc_ref>")
+def public_verify_document_api(doc_ref: str):
+    status_code, result = _public_verification_payload(doc_ref, record_audit=True)
+    http_status = 200 if status_code in {"VERIFIED", "REVOKED"} else 404
+    return jsonify({"data": result}), http_status
+
+
+@app.get("/api/verification/qr/<path:doc_ref>.svg")
+@module_required("Documents")
+def verification_qr_svg(doc_ref: str):
+    clean_ref = _normalize_doc_ref(doc_ref)
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        rec = registry.get(clean_ref)
+    if not rec:
+        return jsonify({"error": "Document reference number not found in authorized registry."}), 404
+    verify_url = _build_public_verify_url(rec["doc_ref"])
+    svg_str = _render_qr_svg_string(verify_url, size=240)
+    resp = make_response(svg_str)
+    resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.get("/api/verification/registry")
+@module_required("Documents")
+def list_verification_registry():
+    query = str(request.args.get("q") or "").strip().lower()
+    status_filter = str(request.args.get("status") or "all").strip().lower()
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        records = list(registry.values())
+    records.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    total = len(records)
+    verified_count = sum(1 for r in records if str(r.get("status") or "").lower() == "verified")
+    revoked_count = sum(1 for r in records if str(r.get("status") or "").lower() == "revoked")
+    total_scans = sum(int(r.get("verification_count") or 0) for r in records)
+
+    filtered = []
+    for rec in records:
+        rec_status = str(rec.get("status") or "Verified").lower()
+        if status_filter not in ("", "all") and rec_status != status_filter:
+            continue
+        if query:
+            hay = " ".join([
+                str(rec.get("doc_ref") or ""),
+                str(rec.get("document_type") or ""),
+                str(rec.get("issue_date") or ""),
+                str(rec.get("authorized_by") or ""),
+                str(rec.get("remarks") or ""),
+            ]).lower()
+            if query not in hay:
+                continue
+        item = dict(rec)
+        item["verify_url"] = _build_public_verify_url(rec["doc_ref"])
+        filtered.append(item)
+
+    return jsonify({
+        "data": filtered,
+        "summary": {
+            "total": total,
+            "verified": verified_count,
+            "revoked": revoked_count,
+            "total_scans": total_scans,
+        },
+    })
+
+
+@app.post("/api/verification/registry")
+@module_required("Documents")
+def register_verification_document():
+    payload = request.get_json(silent=True) or {}
+    doc_type = str(payload.get("document_type") or "").strip()
+    if doc_type not in DOCUMENT_TYPES:
+        return jsonify({
+            "error": "Select a valid official document type: Certificate of Indigency, Barangay Clearance, Certificate of Residency, or Business Clearance."
+        }), 400
+
+    custom_ref = _normalize_doc_ref(str(payload.get("doc_ref") or ""))
+    issue_date_str = str(payload.get("issue_date") or "").strip() or manila_today().isoformat()
+    try:
+        issue_dt = date.fromisoformat(issue_date_str[:10])
+        issue_date_str = issue_dt.isoformat()
+    except ValueError:
+        return jsonify({"error": "Invalid issue date format. Use YYYY-MM-DD."}), 400
+
+    policy = get_document_policy(doc_type)
+    expires_str = str(payload.get("expires_at") or "").strip()
+    if expires_str:
+        try:
+            expires_str = date.fromisoformat(expires_str[:10]).isoformat()
+        except ValueError:
+            return jsonify({"error": "Invalid expiry date format. Use YYYY-MM-DD."}), 400
+    else:
+        expires_str = add_calendar_months(issue_dt, int(policy["validity_months"])).isoformat()
+
+    brgy_cfg = get_barangay_settings()
+    brgy_full = (
+        f"{str(brgy_cfg.get('barangay_name') or DEFAULT_BARANGAY_SETTINGS['barangay_name']).strip()}, "
+        f"{str(brgy_cfg.get('municipality') or DEFAULT_BARANGAY_SETTINGS['municipality']).strip()}, "
+        f"{str(brgy_cfg.get('province') or DEFAULT_BARANGAY_SETTINGS['province']).strip()}, Philippines"
+    )
+    actor = current_user() or {}
+    authorized_by = str(payload.get("authorized_by") or actor.get("full_name") or _resolve_punong_barangay(brgy_cfg)).strip()
+    remarks = str(payload.get("remarks") or "").strip()[:300]
+
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        if custom_ref:
+            if custom_ref in registry:
+                return jsonify({"error": f"Duplicate document reference number '{custom_ref}' already exists in the registry."}), 409
+            doc_ref = custom_ref
+        else:
+            doc_ref = _generate_unique_doc_verify_ref(doc_type, registry)
+
+        now_iso = manila_now().isoformat()
+        record = {
+            "doc_ref": doc_ref,
+            "document_type": doc_type,
+            "issuing_barangay": brgy_full,
+            "issue_date": issue_date_str,
+            "expires_at": expires_str,
+            "status": "Verified",
+            "authorized_by": authorized_by,
+            "registered_by_email": actor.get("email"),
+            "linked_document_id": payload.get("linked_document_id"),
+            "remarks": remarks,
+            "created_at": now_iso,
+            "revoked_at": None,
+            "revoked_by": None,
+            "revoke_reason": None,
+            "verification_count": 0,
+            "last_verified_at": None,
+        }
+        registry[doc_ref.upper()] = record
+        _save_doc_verify_registry(registry, changed_record=record)
+
+    record_audit_log(
+        "REGISTER_VERIFICATION_DOC",
+        "Document Verification",
+        f"Registered official {doc_type} verification record {doc_ref} (Issued: {issue_date_str}, Authorized by: {authorized_by}).",
+        severity="info",
+    )
+    out = dict(record)
+    out["verify_url"] = _build_public_verify_url(doc_ref)
+    return jsonify({"data": out}), 201
+
+
+@app.post("/api/verification/registry/<path:doc_ref>/revoke")
+@module_required("Documents")
+def revoke_verification_document(doc_ref: str):
+    clean_ref = _normalize_doc_ref(doc_ref)
+    payload = request.get_json(silent=True) or {}
+    reason = str(payload.get("reason") or "Officially revoked by Barangay Administration.").strip()[:300]
+    actor = current_user() or {}
+    actor_name = str(actor.get("full_name") or actor.get("email") or "Administrator").strip()
+    now_iso = manila_now().isoformat()
+
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        rec = registry.get(clean_ref)
+        if not rec:
+            return jsonify({"error": "Document reference number not found."}), 404
+        rec["status"] = "Revoked"
+        rec["revoked_at"] = now_iso
+        rec["revoked_by"] = actor_name
+        rec["revoke_reason"] = reason
+        registry[clean_ref] = rec
+        _save_doc_verify_registry(registry, changed_record=rec)
+        out = dict(rec)
+
+    record_audit_log(
+        "REVOKE_VERIFICATION_DOC",
+        "Document Verification",
+        f"Revoked official document {clean_ref} ({out.get('document_type')}). Reason: {reason}",
+        severity="warning",
+    )
+    out["verify_url"] = _build_public_verify_url(out["doc_ref"])
+    return jsonify({"data": out})
+
+
+@app.post("/api/verification/registry/<path:doc_ref>/restore")
+@module_required("Documents")
+def restore_verification_document(doc_ref: str):
+    clean_ref = _normalize_doc_ref(doc_ref)
+    actor = current_user() or {}
+    actor_name = str(actor.get("full_name") or actor.get("email") or "Administrator").strip()
+
+    with _DOC_VERIFY_LOCK:
+        registry = _load_doc_verify_registry()
+        rec = registry.get(clean_ref)
+        if not rec:
+            return jsonify({"error": "Document reference number not found."}), 404
+        rec["status"] = "Verified"
+        rec["revoked_at"] = None
+        rec["revoked_by"] = None
+        rec["revoke_reason"] = None
+        registry[clean_ref] = rec
+        _save_doc_verify_registry(registry, changed_record=rec)
+        out = dict(rec)
+
+    record_audit_log(
+        "RESTORE_VERIFICATION_DOC",
+        "Document Verification",
+        f"Restored official document {clean_ref} ({out.get('document_type')}) to VERIFIED by {actor_name}.",
+        severity="info",
+    )
+    out["verify_url"] = _build_public_verify_url(out["doc_ref"])
+    return jsonify({"data": out})
+
 
 if __name__ == "__main__":
     import threading

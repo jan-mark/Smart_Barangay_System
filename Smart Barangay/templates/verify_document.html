@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Official Document Verification — {{ barangay_name }}, {{ municipality }}</title>
+    <link rel="icon" href="/static/municipality_logo.png" type="image/png">
+    <style>
+        :root {
+            --navy: #0B2545;
+            --blue: #1D4ED8;
+            --slate: #475569;
+            --muted: #64748B;
+            --border: #E2E8F0;
+            --bg: #F1F5F9;
+            --card: #FFFFFF;
+            --verified-bg: #ECFDF5;
+            --verified-border: #6EE7B7;
+            --verified-text: #065F46;
+            --revoked-bg: #FEF2F2;
+            --revoked-border: #FCA5A5;
+            --revoked-text: #991B1B;
+            --notfound-bg: #FFFBEB;
+            --notfound-border: #FCD34D;
+            --notfound-text: #92400E;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(180deg, #E8EEF7 0%, var(--bg) 38%, #F8FAFC 100%);
+            color: #0F172A;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .gov-top-bar {
+            background: var(--navy);
+            color: #E2E8F0;
+            font-size: 11.5px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            text-align: center;
+            padding: 8px 16px;
+            font-weight: 600;
+        }
+        .page-wrap {
+            width: 100%;
+            max-width: 720px;
+            margin: 24px auto 40px;
+            padding: 0 16px;
+            flex: 1;
+        }
+        .seal-header {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 22px 24px;
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            box-shadow: 0 4px 20px rgba(11, 37, 69, 0.06);
+            margin-bottom: 18px;
+        }
+        .seal-logo {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            object-fit: contain;
+            border: 2px solid #DBEAFE;
+            background: #FFFFFF;
+            padding: 4px;
+            flex-shrink: 0;
+        }
+        .seal-text small {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--blue);
+            margin-bottom: 3px;
+        }
+        .seal-text h1 {
+            font-size: 19px;
+            font-weight: 800;
+            color: var(--navy);
+            line-height: 1.25;
+        }
+        .seal-text p {
+            font-size: 13px;
+            color: var(--slate);
+            margin-top: 3px;
+        }
+        .verify-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 6px 24px rgba(11, 37, 69, 0.07);
+            margin-bottom: 18px;
+        }
+        .status-banner {
+            padding: 22px 24px;
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .status-banner.is-verified {
+            background: var(--verified-bg);
+            border-bottom-color: var(--verified-border);
+            color: var(--verified-text);
+        }
+        .status-banner.is-revoked {
+            background: var(--revoked-bg);
+            border-bottom-color: var(--revoked-border);
+            color: var(--revoked-text);
+        }
+        .status-banner.is-notfound {
+            background: var(--notfound-bg);
+            border-bottom-color: var(--notfound-border);
+            color: var(--notfound-text);
+        }
+        .status-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+        .status-icon svg {
+            width: 28px;
+            height: 28px;
+        }
+        .status-pill {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.9);
+            margin-bottom: 6px;
+        }
+        .status-banner h2 {
+            font-size: 20px;
+            font-weight: 800;
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+        .status-banner p {
+            font-size: 13.5px;
+            line-height: 1.5;
+            opacity: 0.95;
+        }
+        .details-body {
+            padding: 22px 24px;
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .detail-item {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 11px;
+            padding: 12px 14px;
+        }
+        .detail-item.full {
+            grid-column: 1 / -1;
+        }
+        .detail-item small {
+            display: block;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+        .detail-item strong {
+            display: block;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #0F172A;
+            word-break: break-word;
+        }
+        .detail-item strong.mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            letter-spacing: 0.04em;
+            color: var(--navy);
+        }
+        .privacy-box {
+            margin-top: 16px;
+            background: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 12.5px;
+            color: #1E3A8A;
+            line-height: 1.5;
+        }
+        .lookup-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px 24px;
+            box-shadow: 0 4px 18px rgba(11, 37, 69, 0.05);
+            margin-bottom: 18px;
+        }
+        .lookup-card h3 {
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--navy);
+            margin-bottom: 4px;
+        }
+        .lookup-card p {
+            font-size: 13px;
+            color: var(--muted);
+            margin-bottom: 14px;
+        }
+        .lookup-form {
+            display: flex;
+            gap: 10px;
+        }
+        .lookup-form input {
+            flex: 1;
+            height: 44px;
+            padding: 0 14px;
+            border: 1.5px solid #CBD5E1;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            text-transform: uppercase;
+            color: #0F172A;
+            outline: none;
+        }
+        .lookup-form input:focus {
+            border-color: var(--blue);
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+        }
+        .lookup-form button {
+            height: 44px;
+            padding: 0 20px;
+            border: none;
+            border-radius: 10px;
+            background: var(--navy);
+            color: #FFFFFF;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .lookup-form button:hover {
+            background: #133863;
+        }
+        .official-footer {
+            text-align: center;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.6;
+            padding: 6px 12px;
+        }
+        .official-footer strong {
+            color: var(--navy);
+        }
+        @media (max-width: 600px) {
+            .seal-header { flex-direction: column; text-align: center; padding: 18px 16px; }
+            .details-grid { grid-template-columns: 1fr; }
+            .lookup-form { flex-direction: column; }
+            .lookup-form button { width: 100%; }
+            .status-banner { padding: 18px 16px; }
+            .details-body { padding: 18px 16px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="gov-top-bar">
+        Republic of the Philippines &middot; Digital Document Verification Portal
+    </div>
+
+    <main class="page-wrap">
+        <header class="seal-header">
+            <img src="/static/municipality_logo.png" alt="Official Seal of {{ barangay_name }}" class="seal-logo">
+            <div class="seal-text">
+                <small>Office of the Sangguniang Barangay</small>
+                <h1>{{ barangay_name }}</h1>
+                <p>{{ municipality }}, {{ province }}, Philippines</p>
+            </div>
+        </header>
+
+        {% if result %}
+        <section class="verify-card" aria-live="polite">
+            {% if result.status == 'VERIFIED' %}
+            <div class="status-banner is-verified">
+                <div class="status-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <div>
+                    <span class="status-pill">VERIFIED</span>
+                    <h2>Official Barangay Document Verified</h2>
+                    <p>The document matches an authorized barangay issuance record.</p>
+                </div>
+            </div>
+            {% elif result.status == 'REVOKED' %}
+            <div class="status-banner is-revoked">
+                <div class="status-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                </div>
+                <div>
+                    <span class="status-pill">REVOKED</span>
+                    <h2>Document Officially Revoked</h2>
+                    <p>The document has been officially revoked by the barangay administration and must not be accepted as valid.</p>
+                </div>
+            </div>
+            {% else %}
+            <div class="status-banner is-notfound">
+                <div class="status-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </div>
+                <div>
+                    <span class="status-pill">NOT FOUND</span>
+                    <h2>No Matching Issuance Record</h2>
+                    <p>No matching authorized barangay issuance record exists for this reference number. Please confirm directly with the Barangay Office.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="details-body">
+                <div class="details-grid">
+                    <div class="detail-item">
+                        <small>Document Reference Number</small>
+                        <strong class="mono">{{ result.doc_ref or '—' }}</strong>
+                    </div>
+                    <div class="detail-item">
+                        <small>Verification Status</small>
+                        <strong>{{ result.status_label }}</strong>
+                    </div>
+                    <div class="detail-item">
+                        <small>Document Type</small>
+                        <strong>{{ result.document_type or 'Unregistered / Not Found' }}</strong>
+                    </div>
+                    <div class="detail-item">
+                        <small>Issue Date</small>
+                        <strong>{{ result.issue_date or '—' }}</strong>
+                    </div>
+                    <div class="detail-item full">
+                        <small>Issuing Barangay</small>
+                        <strong>{{ result.issuing_barangay }}</strong>
+                    </div>
+                    {% if result.expires_at %}
+                    <div class="detail-item">
+                        <small>Valid Until</small>
+                        <strong>{{ result.expires_at }}</strong>
+                    </div>
+                    {% endif %}
+                    <div class="detail-item{% if not result.expires_at %} full{% endif %}">
+                        <small>Checked Timestamp</small>
+                        <strong>{{ result.verified_at[:19].replace('T', ' ') }} (PHT)</strong>
+                    </div>
+                    {% if result.status == 'REVOKED' %}
+                    <div class="detail-item full" style="background:#FEF2F2;border-color:#FECACA;">
+                        <small style="color:#991B1B;">Revocation Details</small>
+                        <strong style="color:#7F1D1D;">{{ result.revoke_reason or 'Officially revoked by Barangay Administration.' }}{% if result.revoked_at %} ({{ result.revoked_at[:10] }}){% endif %}</strong>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="privacy-box">
+                    <strong>Privacy &amp; Authenticity Notice:</strong> To protect resident personal data in compliance with the Data Privacy Act, sensitive personal details are not displayed publicly. Authenticity is verified strictly against authorized issuance records of {{ barangay_name }}.
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="lookup-card">
+            <h3>Verify a Barangay Document</h3>
+            <p>Verify the authenticity of an issued document by scanning its QR code or entering its Document Reference Number below.</p>
+            <form class="lookup-form" method="get" action="/verify">
+                <input
+                    type="text"
+                    name="ref"
+                    value="{{ query_ref }}"
+                    placeholder="e.g. BDFL-2026-IND-123456"
+                    aria-label="Document Reference Number"
+                    required
+                >
+                <button type="submit">Verify Document</button>
+            </form>
+        </section>
+
+        <footer class="official-footer">
+            <p><strong>Verify the authenticity of this document by scanning the QR code.</strong></p>
+            <p>Supported Official Documents: Certificate of Indigency &middot; Barangay Clearance &middot; Certificate of Residency &middot; Business Clearance</p>
+            <p style="margin-top:6px;">For official use only upon authorization and approval by the {{ barangay_name }} Administration, {{ municipality }}, {{ province }}.</p>
+        </footer>
+    </main>
+</body>
+</html>
